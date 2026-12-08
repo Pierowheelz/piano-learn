@@ -63,7 +63,22 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           if (widget.song.composer != null)
             Text(widget.song.composer!, style: Theme.of(context).textTheme.bodySmall),
         ]),
-        actions: [ConnectionChip(midi: widget.services.midi), const SizedBox(width: 16)],
+        actions: [
+          ListenableBuilder(
+            listenable: widget.services.library,
+            builder: (context, _) {
+              final fav = widget.song.favourite;
+              return IconButton(
+                tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
+                icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? Colors.pink : null),
+                onPressed: () => widget.services.library.toggleFavourite(widget.song),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+          ConnectionChip(midi: widget.services.midi),
+          const SizedBox(width: 16),
+        ],
       ),
       endDrawer: ConnectionPanel(midi: widget.services.midi),
       body: _error != null

@@ -21,11 +21,16 @@ class SongEntry {
     required this.bundled,
     required this.added,
     this.best,
-  });
+    this.favourite = false,
+    this.plays = 0,
+    this.lastPlayed,
+    this.hidden = false,
+    Set<String>? categories,
+  }) : categories = categories ?? {};
 
   final String id;
-  final String title;
-  final String? composer;
+  String title; // editable for imported songs
+  String? composer;
   final String keyName;
   final int difficulty;
   final int measures;
@@ -33,6 +38,20 @@ class SongEntry {
   final bool bundled;
   final DateTime added;
   double? best; // best accuracy 0..1
+  bool favourite;
+  int plays; // times opened for practice
+  DateTime? lastPlayed;
+  bool hidden; // left out of the browser unless viewing hidden songs
+  Set<String> categories;
+
+  /// Carries the user's own data (favourite, history, scores) over to a refreshed entry.
+  SongEntry keepUserState(SongEntry old) => this
+    ..best = old.best
+    ..favourite = old.favourite
+    ..plays = old.plays
+    ..lastPlayed = old.lastPlayed
+    ..hidden = old.hidden
+    ..categories = old.categories;
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -45,6 +64,11 @@ class SongEntry {
         'bundled': bundled,
         'added': added.toIso8601String(),
         'best': best,
+        'favourite': favourite,
+        'plays': plays,
+        'lastPlayed': lastPlayed?.toIso8601String(),
+        'hidden': hidden,
+        'categories': categories.toList(),
       };
 
   static SongEntry fromJson(Map<String, dynamic> j) => SongEntry(
@@ -58,9 +82,14 @@ class SongEntry {
         bundled: j['bundled'] as bool,
         added: DateTime.parse(j['added'] as String),
         best: (j['best'] as num?)?.toDouble(),
+        favourite: j['favourite'] as bool? ?? false,
+        plays: j['plays'] as int? ?? 0,
+        lastPlayed: DateTime.tryParse(j['lastPlayed'] as String? ?? ''),
+        hidden: j['hidden'] as bool? ?? false,
+        categories: {...?(j['categories'] as List?)?.cast<String>()},
       );
 
-  static SongEntry fromScore(String id, Score s, String path, {required bool bundled}) => SongEntry(
+  static SongEntry fromScore(String id, Score s, String path, {required bool bundled, DateTime? added}) => SongEntry(
         id: id,
         title: s.title,
         composer: s.composer,
@@ -69,7 +98,7 @@ class SongEntry {
         measures: s.measures.length,
         path: path,
         bundled: bundled,
-        added: DateTime.now(),
+        added: added ?? DateTime.now(),
       );
 }
 
@@ -81,6 +110,7 @@ class SongLibrary extends ChangeNotifier {
   ];
 
   List<SongEntry> songs = [];
+  List<String> categories = []; // user-made, sorted A–Z
   late Directory _dir;
   bool loaded = false;
 
@@ -91,8 +121,11 @@ class SongLibrary extends ChangeNotifier {
     await _dir.create(recursive: true);
     if (await _index.exists()) {
       try {
-        final list = jsonDecode(await _index.readAsString()) as List;
+        // Old indexes are a bare list of songs.
+        final data = jsonDecode(await _index.readAsString());
+        final list = (data is List ? data : data['songs']) as List;
         songs = list.map((e) => SongEntry.fromJson(e as Map<String, dynamic>)).toList();
+        if (data is Map) categories = [...?(data['categories'] as List?)?.cast<String>()];
       } catch (e) {
         debugPrint('Library index unreadable, rebuilding: $e');
       }
@@ -102,12 +135,13 @@ class SongLibrary extends ChangeNotifier {
       final id = 'sample:${asset.split('/').last}';
       try {
         final score = parseScoreBytes((await rootBundle.load(asset)).buffer.asUint8List(), fileName: asset);
-        final fresh = SongEntry.fromScore(id, score, asset, bundled: true);
         final i = songs.indexWhere((s) => s.id == id);
+        final added = i < 0 ? DateTime.now() : songs[i].added;
+        final fresh = SongEntry.fromScore(id, score, asset, bundled: true, added: added);
         if (i < 0) {
           songs.add(fresh);
         } else {
-          songs[i] = fresh..best = songs[i].best;
+          songs[i] = fresh.keepUserState(songs[i]);
         }
       } catch (e) {
         debugPrint('Sample $asset failed to load: $e');
@@ -118,7 +152,23 @@ class SongLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save() => _index.writeAsString(jsonEncode(songs.map((s) => s.toJson()).toList()));
+  Future<void> _saving = Future.value();
+
+  /// Saves the index, one write at a time so overlapping saves can't interleave.
+  /// The caller sees a failed write; the queue carries on regardless.
+  Future<void> _save() {
+    final json = jsonEncode({'songs': songs.map((s) => s.toJson()).toList(), 'categories': categories});
+    final write = _saving.then((_) => _index.writeAsString(json));
+    _saving = write.then((_) {}, onError: (Object e) => debugPrint('Library index save failed: $e'));
+    return write;
+  }
+
+  Future<void> _changed() async {
+    notifyListeners();
+    try {
+      await _save();
+    } catch (_) {} // already logged by the save queue
+  }
 
   /// Validates and copies an imported file into the library.
   Future<SongEntry> import(Uint8List bytes, String fileName) async {
@@ -154,7 +204,74 @@ class SongLibrary extends ChangeNotifier {
   Future<void> recordResult(SongEntry e, double accuracy) async {
     if ((e.best ?? -1) >= accuracy) return;
     e.best = accuracy;
-    await _save();
-    notifyListeners();
+    await _changed();
+  }
+
+  Future<void> toggleFavourite(SongEntry e) {
+    e.favourite = !e.favourite;
+    return _changed();
+  }
+
+  Future<void> markPlayed(SongEntry e) {
+    e.plays++;
+    e.lastPlayed = DateTime.now();
+    return _changed();
+  }
+
+  /// Renames an imported song (bundled samples are refreshed from their files on every launch).
+  Future<void> updateDetails(SongEntry e, {required String title, String? composer}) {
+    e.title = title;
+    e.composer = composer;
+    return _changed();
+  }
+
+  Future<void> toggleHidden(SongEntry e) {
+    e.hidden = !e.hidden;
+    return _changed();
+  }
+
+  Future<void> setCategories(SongEntry e, Set<String> categories) {
+    e.categories = {...categories};
+    return _changed();
+  }
+
+  /// Adds a category (saved in the background), or returns the existing one with the same name ignoring case.
+  String addCategory(String name) {
+    final existing = _findCategory(name);
+    if (existing != null) return existing;
+    categories = [...categories, name.trim()]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    _changed();
+    return name.trim();
+  }
+
+  /// Renames a category on every song in it. Returns false if [to] is already taken.
+  Future<bool> renameCategory(String from, String to) async {
+    to = to.trim();
+    final clash = _findCategory(to);
+    if (clash != null && clash != from) return false;
+    categories = [for (final c in categories) c == from ? to : c]
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    for (final s in songs) {
+      if (s.categories.remove(from)) s.categories.add(to);
+    }
+    await _changed();
+    return true;
+  }
+
+  /// Deletes a category. Its songs stay in the library.
+  Future<void> deleteCategory(String name) {
+    categories = [...categories]..remove(name);
+    for (final s in songs) {
+      s.categories.remove(name);
+    }
+    return _changed();
+  }
+
+  String? _findCategory(String name) {
+    final key = name.trim().toLowerCase();
+    for (final c in categories) {
+      if (c.toLowerCase() == key) return c;
+    }
+    return null;
   }
 }
