@@ -312,6 +312,9 @@ class _LibraryPageState extends State<LibraryPage> {
               controller: _search,
               focusNode: _searchFocus,
               textInputAction: TextInputAction.search,
+              // Flutter only unfocuses on outside taps for mouse input; on
+              // touch the keyboard would otherwise stay up.
+              onTapOutside: (_) => _searchFocus.unfocus(),
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search),
