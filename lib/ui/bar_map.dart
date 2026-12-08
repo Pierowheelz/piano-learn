@@ -1,9 +1,10 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 
 import '../practice/practice_session.dart';
 
 /// Overview of every bar along the bottom of the play screen. Tap a bar to
-/// jump there; drag the loop handles to choose the section to repeat.
+/// jump there; drag to mark a section to repeat, or drag its handles.
 class BarMap extends StatefulWidget {
   const BarMap({super.key, required this.session});
   final PracticeSession session;
@@ -12,10 +13,11 @@ class BarMap extends StatefulWidget {
   State<BarMap> createState() => _BarMapState();
 }
 
-enum _Handle { start, end }
+enum _Handle { start, end, both }
 
 class _BarMapState extends State<BarMap> {
   _Handle? _dragging;
+  int _anchor = 0; // bar where a new section was started
   static const inset = 14.0; // room to grab the handles at either end
 
   PracticeSession get s => widget.session;
@@ -31,19 +33,29 @@ class _BarMapState extends State<BarMap> {
       double edge(int bar) => bar / count * w;
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
         onTapUp: (d) {
           if (!s.running) s.seekMeasure(_barAt(d.localPosition.dx - inset, w));
         },
         onHorizontalDragStart: (d) {
           final x = d.localPosition.dx - inset;
+          if (!s.loopOn) {
+            // No handles showing: start a new section at the bar under the finger.
+            _anchor = _barAt(x, w);
+            s.setLoop(on: true, start: _anchor, end: _anchor);
+            _dragging = _Handle.both;
+            return;
+          }
           final ds = (x - edge(s.loopStart)).abs(), de = (x - edge(s.loopEnd + 1)).abs();
           _dragging = ds <= de ? _Handle.start : _Handle.end;
-          if (!s.loopOn) s.setLoop(on: true);
         },
         onHorizontalDragUpdate: (d) {
           final x = (d.localPosition.dx - inset).clamp(0.0, w);
           if (_dragging == _Handle.start) {
             s.setLoop(start: ((x / w) * count).round().clamp(0, s.loopEnd));
+          } else if (_dragging == _Handle.both) {
+            final bar = _barAt(x, w);
+            s.setLoop(start: bar < _anchor ? bar : _anchor, end: bar < _anchor ? _anchor : bar);
           } else if (_dragging == _Handle.end) {
             s.setLoop(end: ((x / w) * count).round().clamp(s.loopStart + 1, count) - 1);
           }
@@ -104,17 +116,16 @@ class _BarMapPainter extends CustomPainter {
       }
     }
 
-    // Loop region and handles.
-    final loopColor = s.loopOn ? scheme.tertiary : scheme.outline;
-    final x0 = s.loopStart * bw, x1 = (s.loopEnd + 1) * bw;
+    // Loop region and handles, only while repeating.
     if (s.loopOn) {
-      canvas.drawRect(Rect.fromLTRB(x0, 0, x1, size.height), Paint()..color = loopColor.withValues(alpha: 0.15));
-    }
-    for (final x in [x0, x1]) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, size.height / 2), width: 6, height: size.height), const Radius.circular(3)),
-        Paint()..color = loopColor.withValues(alpha: s.loopOn ? 1 : 0.5),
-      );
+      final x0 = s.loopStart * bw, x1 = (s.loopEnd + 1) * bw;
+      canvas.drawRect(Rect.fromLTRB(x0, 0, x1, size.height), Paint()..color = scheme.tertiary.withValues(alpha: 0.15));
+      for (final x in [x0, x1]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, size.height / 2), width: 6, height: size.height), const Radius.circular(3)),
+          Paint()..color = scheme.tertiary,
+        );
+      }
     }
 
     // Playhead.

@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior, PointerScrollEvent;
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../practice/practice_session.dart';
@@ -10,6 +13,10 @@ import 'score_painter.dart';
 
 /// Shows the current system line plus the following lines below it. When the
 /// playhead moves to the next line, the view scrolls up by one line.
+///
+/// When not playing: drag to scroll the whole song, drag the cursor to move
+/// it, tap a note to show its name, long-press a bar to set the repeat end
+/// (then long-press again to set the repeat start).
 class ScoreView extends StatefulWidget {
   const ScoreView({super.key, required this.session, required this.colors});
 
@@ -25,20 +32,33 @@ class NoteColors {
   final Color ink, hit, missed, wrong, cursor, loop;
 }
 
+enum _Pan { none, scroll, cursor }
+
 class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMixin {
   late final AnimationController _scroll = AnimationController.unbounded(vsync: this);
   final _glyphs = GlyphCache();
   ScoreLayout? _layout;
   double _layoutWidth = -1;
-  int _targetLine = 0;
+  int _targetLine = 0; // -1 after a manual scroll
+  double _sp = 10;
+  int _lineCount = 1;
+  Size _size = Size.zero;
+  _Pan _pan = _Pan.none;
+  SessionState? _lastState;
+  int? _pendingLoopEnd; // set by a long press, until the next one picks the start
+  final Set<int> _labelled = {};
+  int _labelsVersion = 0;
 
   PracticeSession get session => widget.session;
   Score get score => session.score;
+  double get _step => (_layout!.systemHeight + ScorePainter.lineGap) * _sp;
+  double get _maxScroll => math.max(0, _layout!.lines.length - _lineCount).toDouble();
 
   @override
   void initState() {
     super.initState();
     session.tick.addListener(_followPlayhead);
+    session.addListener(_onSession);
   }
 
   @override
@@ -46,7 +66,9 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     super.didUpdateWidget(old);
     if (old.session != session) {
       old.session.tick.removeListener(_followPlayhead);
+      old.session.removeListener(_onSession);
       session.tick.addListener(_followPlayhead);
+      session.addListener(_onSession);
       _layout = null;
     }
   }
@@ -54,22 +76,50 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
   @override
   void dispose() {
     session.tick.removeListener(_followPlayhead);
+    session.removeListener(_onSession);
     _scroll.dispose();
     super.dispose();
   }
 
+  int get _playheadLine => _layout!.lineForTick(math.max(0, session.tick.value));
+
+  /// While playing, keep the playhead's line at the top. Otherwise only scroll
+  /// when it leaves the view (e.g. back to start), so browsing isn't undone.
   void _followPlayhead() {
-    final layout = _layout;
-    if (layout == null) return;
-    final line = layout.lineForTick(math.max(0, session.tick.value));
-    if (line == _targetLine) return;
+    if (_layout == null || _pan == _Pan.cursor) return;
+    final line = _playheadLine;
+    final s = _scroll.value;
+    final inView = line > s - 0.6 && line < s + _size.height / _step - 0.4;
+    if (session.running ? line == _targetLine : inView) return;
+    _scrollTo(line);
+  }
+
+  // Starting (or arming) jumps back to the playhead after browsing.
+  void _onSession() {
+    if (!session.loopOn) _pendingLoopEnd = null;
+    final state = session.state;
+    if (state == _lastState) return;
+    _lastState = state;
+    if (_layout != null && state != SessionState.stopped && state != SessionState.finished) {
+      _pan = _Pan.none; // playback took over from any drag
+      final line = _playheadLine;
+      if (_scroll.value != line) _scrollTo(line);
+    }
+  }
+
+  void _scrollTo(int line) {
     _targetLine = line;
-    final jump = (line - _scroll.value).abs() > 1.5;
-    if (jump) {
+    if ((line - _scroll.value).abs() > 1.5) {
       _scroll.value = line.toDouble();
     } else {
       _scroll.animateTo(line.toDouble(), duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
     }
+  }
+
+  void _scrollBy(double lines) {
+    final hi = math.max(_maxScroll, _scroll.value);
+    _scroll.value = (_scroll.value + lines).clamp(0.0, hi);
+    _targetLine = -1;
   }
 
   Color _colorFor(ScoreNote n) {
@@ -91,65 +141,184 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
       final sp = (h / (3 * sysSpaces)).clamp(9.0, 16.0);
       final lineCount = math.max(1, (h / (sysSpaces * sp)).floor());
       final lineWidth = w / sp - ScorePainter.leftMargin - 1.0;
+      _sp = sp;
+      _lineCount = lineCount;
+      _size = Size(w, h);
       if (_layout == null || (_layoutWidth - lineWidth).abs() > 0.5) {
         _layout = ScoreLayout(score, lineWidth);
         _layoutWidth = lineWidth;
-        _targetLine = _layout!.lineForTick(math.max(0, session.tick.value));
+        _targetLine = _playheadLine;
         _scroll.value = _targetLine.toDouble();
       }
       final layout = _layout!;
       final colors = widget.colors;
-      final style = ScoreStyle(ink: colors.ink, wrong: colors.wrong, loopTint: colors.loop.withValues(alpha: 0.10), loopMarker: colors.loop);
+      final scheme = Theme.of(context).colorScheme;
+      final style = ScoreStyle(
+        ink: colors.ink,
+        wrong: colors.wrong,
+        loopTint: colors.loop.withValues(alpha: 0.10),
+        loopMarker: colors.loop,
+        labelBg: scheme.inverseSurface.withValues(alpha: 0.9),
+        labelInk: scheme.onInverseSurface,
+      );
 
-      return GestureDetector(
-        onTapUp: (d) => _onTap(d.localPosition, layout, sp),
-        child: ClipRect(
-          child: Stack(fit: StackFit.expand, children: [
-            RepaintBoundary(
-              child: AnimatedBuilder(
-                animation: Listenable.merge([session, _scroll]),
-                builder: (context, _) => CustomPaint(
-                  painter: ScorePainter(
-                    layout: layout,
-                    sp: sp,
-                    linePos: _scroll.value,
-                    lineCount: lineCount,
-                    style: style,
-                    colorFor: _colorFor,
-                    wrongNotes: session.wrongNotes,
-                    loop: session.loopOn ? (session.loopStart, session.loopEnd) : null,
-                    version: session.version,
-                    glyphs: _glyphs,
+      return Listener(
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent && !session.running) _scrollBy(e.scrollDelta.dy / _step);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onTapUp: (d) => _onTap(d.localPosition),
+          onLongPressStart: (d) => _onLongPress(d.localPosition),
+          onPanStart: _onPanStart,
+          onPanUpdate: _onPanUpdate,
+          onPanEnd: _onPanEnd,
+          child: ClipRect(
+            child: Stack(fit: StackFit.expand, children: [
+              RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([session, _scroll]),
+                  builder: (context, _) => CustomPaint(
+                    painter: ScorePainter(
+                      layout: layout,
+                      sp: sp,
+                      linePos: _scroll.value,
+                      style: style,
+                      colorFor: _colorFor,
+                      wrongNotes: session.wrongNotes,
+                      loop: session.loopOn ? (session.loopStart, session.loopEnd) : null,
+                      version: session.version,
+                      glyphs: _glyphs,
+                      labelled: _labelled,
+                      labelsVersion: _labelsVersion,
+                    ),
                   ),
                 ),
               ),
-            ),
-            RepaintBoundary(
-              child: CustomPaint(
-                painter: CursorPainter(
-                  layout: layout,
-                  sp: sp,
-                  tick: () => session.tick.value,
-                  linePos: () => _scroll.value,
-                  color: colors.cursor,
-                  repaint: Listenable.merge([session.tick, _scroll]),
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: CursorPainter(
+                    layout: layout,
+                    sp: sp,
+                    tick: () => session.tick.value,
+                    linePos: () => _scroll.value,
+                    color: colors.cursor,
+                    repaint: Listenable.merge([session.tick, _scroll]),
+                  ),
                 ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       );
     });
   }
 
-  void _onTap(Offset pos, ScoreLayout layout, double sp) {
-    if (session.running) return;
-    final step = (layout.systemHeight + ScorePainter.lineGap) * sp;
-    final li = (_scroll.value + pos.dy / step).floor();
-    if (li < 0 || li >= layout.lines.length) return;
-    final line = layout.lines[li];
-    final x = pos.dx / sp - ScorePainter.leftMargin;
-    final m = line.measures.lastWhere((lm) => lm.x <= x, orElse: () => line.measures.first);
-    session.seekMeasure(m.measure.index);
+  /// The line under [pos] and the position within it, in staff spaces.
+  (SystemLine, double x, double y)? _hit(Offset pos) {
+    final layout = _layout!;
+    final li = (_scroll.value + pos.dy / _step).floor();
+    if (li < 0 || li >= layout.lines.length) return null;
+    return (layout.lines[li], pos.dx / _sp - ScorePainter.leftMargin, (pos.dy - (li - _scroll.value) * _step) / _sp);
+  }
+
+  // --- Note names ---------------------------------------------------------
+
+  void _onTap(Offset pos) {
+    final hit = _hit(pos);
+    if (hit == null) return;
+    final (line, x, y) = hit;
+    ScoreNote? best;
+    var bestD = 1.6; // staff spaces
+    for (final n in score.notes) {
+      if (n.measure < line.first || n.measure > line.last) continue;
+      final cx = line.measureAt(n.measure).onsetX[n.onset]! + ScoreLayout.headWidth / 2;
+      final cy = _layout!.yFor(n.pitch.diatonic, n.staff, n.onset);
+      final d = math.sqrt(math.pow(cx - x, 2) + math.pow(cy - y, 2));
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    if (best == null) return;
+    // Toggle every note sounding with it on the same staff.
+    final group = [for (final n in score.notes) if (n.onset == best.onset && n.staff == best.staff) n.id];
+    setState(() {
+      if (group.any(_labelled.contains)) {
+        _labelled.removeAll(group);
+      } else {
+        _labelled.addAll(group);
+      }
+      _labelsVersion++;
+    });
+  }
+
+  // --- Repeat section -----------------------------------------------------
+
+  void _onLongPress(Offset pos) {
+    final hit = _hit(pos);
+    if (hit == null) return;
+    final (line, x, _) = hit;
+    final bar = line.measures.lastWhere((lm) => lm.x <= x, orElse: () => line.measures.first).measure.index;
+    HapticFeedback.mediumImpact();
+    final String message;
+    final keep = _scroll.value; // setLoop may move the playhead; stay where the user is looking
+    final pending = session.loopOn && session.loopStart == 0 && session.loopEnd == _pendingLoopEnd;
+    if (pending && bar <= session.loopEnd) {
+      session.setLoop(start: bar);
+      _pendingLoopEnd = null;
+      message = 'Repeating bars ${_barName(session.loopStart)}–${_barName(session.loopEnd)}';
+    } else {
+      session.setLoop(on: true, start: 0, end: bar);
+      _pendingLoopEnd = bar;
+      message = 'Repeating bars ${_barName(0)}–${_barName(bar)}. Long-press another bar to set where the repeat starts.';
+    }
+    if (!session.running) _scroll.value = keep; // also stops a follow animation
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 3)));
+  }
+
+  String _barName(int index) => score.measures[index].number;
+
+  // --- Scrolling and cursor dragging --------------------------------------
+
+  void _onPanStart(DragStartDetails d) {
+    if (session.running) {
+      _pan = _Pan.none;
+      return;
+    }
+    _scroll.stop();
+    final cursor = CursorPainter.rectFor(_layout!, _sp, session.tick.value, _scroll.value);
+    final pos = d.localPosition;
+    final grab = math.max(24.0, _sp * 2);
+    final onCursor = (pos.dx - cursor.center.dx).abs() <= grab && pos.dy >= cursor.top - 8 && pos.dy <= cursor.bottom + 8;
+    _pan = onCursor ? _Pan.cursor : _Pan.scroll;
+  }
+
+  void _onPanUpdate(DragUpdateDetails d) {
+    switch (_pan) {
+      case _Pan.scroll:
+        _scrollBy(-d.delta.dy / _step);
+      case _Pan.cursor:
+        // Stay inside the view so the score doesn't run away under the finger.
+        final pos = Offset(d.localPosition.dx, d.localPosition.dy.clamp(0.0, _size.height - 1));
+        final hit = _hit(pos);
+        if (hit == null) return;
+        final (line, x, _) = hit;
+        final t = line.tickNearX(x).toDouble();
+        if (t != session.tick.value) session.seekTo(t);
+      case _Pan.none:
+    }
+  }
+
+  void _onPanEnd(DragEndDetails d) {
+    if (_pan == _Pan.scroll) {
+      final v = -d.velocity.pixelsPerSecond.dy / _step; // lines per second
+      final hi = math.max(_maxScroll, _scroll.value);
+      if (v.abs() > 0.3) _scroll.animateWith(BoundedFrictionSimulation(0.135, _scroll.value, v, 0, hi));
+    }
+    _pan = _Pan.none;
   }
 }

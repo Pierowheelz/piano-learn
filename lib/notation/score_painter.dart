@@ -23,8 +23,10 @@ class ScoreStyle {
     required this.wrong,
     required this.loopTint,
     required this.loopMarker,
+    required this.labelBg,
+    required this.labelInk,
   });
-  final Color ink, wrong, loopTint, loopMarker;
+  final Color ink, wrong, loopTint, loopMarker, labelBg, labelInk;
 }
 
 /// Paints a run of system lines starting at [linePos] (fractional while
@@ -34,25 +36,27 @@ class ScorePainter extends CustomPainter {
     required this.layout,
     required this.sp,
     required this.linePos,
-    required this.lineCount,
     required this.style,
     required this.colorFor,
     required this.wrongNotes,
     required this.loop,
     required this.version,
     required this.glyphs,
+    this.labelled = const {},
+    this.labelsVersion = 0,
   });
 
   final ScoreLayout layout;
   final double sp;
   final double linePos;
-  final int lineCount;
   final ScoreStyle style;
   final Color Function(ScoreNote) colorFor;
   final List<WrongNote> wrongNotes;
   final (int, int)? loop; // first and last measure of the loop region
   final int version; // bump to repaint when note states change
   final GlyphCache glyphs;
+  final Set<int> labelled; // ids of notes showing their names
+  final int labelsVersion; // bump when [labelled] changes
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   static const double lineGap = 1.0; // spaces between systems
@@ -62,11 +66,17 @@ class ScorePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final first = linePos.floor();
-    for (var li = first; li <= first + lineCount && li < layout.lines.length; li++) {
-      if (li < 0) continue;
+    final systems = <_SystemPainter>[];
+    for (var li = math.max(0, first); li < layout.lines.length; li++) {
       final y = (li - linePos) * lineStep;
-      if (y > size.height || y + lineStep < 0) continue;
-      _SystemPainter(this, canvas, layout.lines[li], Offset(leftMargin * sp, y)).paint();
+      if (y > size.height) break;
+      systems.add(_SystemPainter(this, canvas, layout.lines[li], Offset(leftMargin * sp, y))..paint());
+    }
+    // Labels last so a neighbouring system can't paint over them.
+    if (labelled.isNotEmpty) {
+      for (final s in systems) {
+        s.paintLabels(size.height);
+      }
     }
   }
 
@@ -76,8 +86,8 @@ class ScorePainter extends CustomPainter {
       old.linePos != linePos ||
       old.layout != layout ||
       old.sp != sp ||
-      old.lineCount != lineCount ||
       old.loop != loop ||
+      old.labelsVersion != labelsVersion ||
       old.style.ink != style.ink;
 }
 
@@ -116,10 +126,7 @@ class _SystemPainter {
   double get systemBottom => staffTopY(score.staffCount - 1) + 4;
 
   /// Staff-space y of a diatonic step on [staff] at [tick].
-  double yFor(int diatonic, int staff, int tick) {
-    final topLine = score.clefAt(staff, tick).bottomLine + 8;
-    return staffTopY(staff) + (topLine - diatonic) / 2;
-  }
+  double yFor(int diatonic, int staff, int tick) => p.layout.yFor(diatonic, staff, tick);
 
   void paint() {
     _loopShading();
@@ -529,6 +536,40 @@ class _SystemPainter {
     );
   }
 
+  /// Note names for tapped notes: above the upper staff, below the lower one.
+  void paintLabels(double viewHeight) {
+    final groups = <(int, int), List<ScoreNote>>{};
+    for (final n in score.notes) {
+      if (n.measure < line.first || n.measure > line.last || !p.labelled.contains(n.id)) continue;
+      (groups[(n.staff, n.onset)] ??= []).add(n);
+    }
+    for (final MapEntry(key: (staff, onset), value: ns) in groups.entries) {
+      ns.sort((a, b) => b.midi - a.midi);
+      final seen = <int>{};
+      final names = [for (final n in ns) if (seen.add(n.midi)) n.pitch.name];
+      final tp = TextPainter(
+        text: TextSpan(
+          text: names.join('\n'),
+          style: TextStyle(color: p.style.labelInk, fontSize: sp * 1.25, fontWeight: FontWeight.w600, height: 1.1),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final pad = sp * 0.3;
+      final w = tp.width + 2 * pad, h = tp.height + 2 * pad;
+      final cx = X(line.measureAt(ns.first.measure).onsetX[onset]! + ScoreLayout.headWidth / 2);
+      final ys = ns.map((n) => yFor(n.pitch.diatonic, staff, onset));
+      final below = score.staffCount == 2 && staff == 1;
+      final under = Y(math.max(ys.reduce(math.max), staffTopY(staff) + 4) + 1.2);
+      final over = Y(math.min(ys.reduce(math.min), staffTopY(staff)) - 1.2) - h;
+      // Use the other side if the preferred one is cut off.
+      final top = below ? (under + h > viewHeight ? over : under) : (over < 0 ? under : over);
+      final rect = Rect.fromLTWH(cx - w / 2, top, w, h);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(sp * 0.4)), Paint()..color = p.style.labelBg);
+      tp.paint(canvas, Offset(rect.left + pad, rect.top + pad));
+    }
+  }
+
   void _wrongNotes() {
     final paint = Paint()..color = p.style.wrong;
     for (final w in p.wrongNotes) {
@@ -557,18 +598,22 @@ class CursorPainter extends CustomPainter {
   final Color color;
   final Listenable repaint;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (layout.lines.isEmpty) return;
-    final t = tick();
+  /// Where the cursor for [t] sits on screen.
+  static Rect rectFor(ScoreLayout layout, double sp, double t, double linePos) {
     final li = layout.lineForTick(math.max(0, t));
     final line = layout.lines[li];
     final step = (layout.systemHeight + ScorePainter.lineGap) * sp;
-    final y0 = (li - linePos()) * step;
+    final y0 = (li - linePos) * step;
     final x = (ScorePainter.leftMargin + line.xForTick(t)) * sp;
     final top = y0 + (ScoreLayout.staffTop(0) - 1.5) * sp;
     final bottom = y0 + (ScoreLayout.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
-    final rect = RRect.fromRectAndRadius(Rect.fromLTRB(x - sp * 0.3, top, x + sp * 0.3, bottom), Radius.circular(sp * 0.3));
+    return Rect.fromLTRB(x - sp * 0.3, top, x + sp * 0.3, bottom);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (layout.lines.isEmpty) return;
+    final rect = RRect.fromRectAndRadius(rectFor(layout, sp, tick(), linePos()), Radius.circular(sp * 0.3));
     canvas.drawRRect(rect, Paint()..color = color);
   }
 

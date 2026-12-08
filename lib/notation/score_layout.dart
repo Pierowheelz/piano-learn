@@ -26,6 +26,10 @@ class ScoreLayout {
   /// Y of the top line of [staff] within a system.
   static double staffTop(int staff) => topMargin + staff * (4 + staffGap);
 
+  /// Y (within a system) of a diatonic step on [staff] at [tick].
+  double yFor(int diatonic, int staff, int tick) =>
+      staffTop(staff) + (score.clefAt(staff, tick).bottomLine + 8 - diatonic) / 2;
+
   int lineForTick(double tick) {
     for (var i = lines.length - 1; i >= 0; i--) {
       if (lines[i].startTick <= tick) return i;
@@ -197,6 +201,21 @@ class SystemLine {
   int get endTick => measures.last.measure.end;
 
   LaidOutMeasure measureAt(int index) => measures[index - first];
+
+  /// The onset in this line whose column is nearest [x] (for dragging the cursor).
+  int tickNearX(double x) {
+    var best = startTick;
+    var bestD = double.infinity;
+    for (final (t, ax) in _anchors) {
+      if (t < startTick || t >= endTick) continue;
+      final d = (ax - x).abs();
+      if (d < bestD) {
+        bestD = d;
+        best = t.toInt();
+      }
+    }
+    return best;
+  }
 
   /// Notehead column x for a tick in this line (falls back to interpolation).
   double xForTick(double tick) {

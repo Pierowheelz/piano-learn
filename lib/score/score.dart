@@ -83,6 +83,9 @@ class Pitch {
   /// One per staff line/space; matches notation/pitch.dart (C4 = 35).
   int get diatonic => (octave + 1) * 7 + step;
 
+  /// Letter name with accidentals and no octave, e.g. C♯ or B♭.
+  String get name => '${'CDEFGAB'[step]}${alter > 0 ? '♯' * alter : '♭' * -alter}';
+
   static int stepFromLetter(String l) => 'CDEFGAB'.indexOf(l.toUpperCase());
 
   @override

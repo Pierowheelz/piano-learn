@@ -158,9 +158,11 @@ class PracticeSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void seekMeasure(int index) {
+  void seekMeasure(int index) => seekTo(score.measures[index].start.toDouble());
+
+  void seekTo(double t) {
     pause();
-    _resetFrom(score.measures[index].start.toDouble());
+    _resetFrom(t);
     state = SessionState.stopped;
     notifyListeners();
   }
