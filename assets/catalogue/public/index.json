@@ -1,0 +1,1202 @@
+[
+ {
+  "id": "cat:public/air_on_g.mxl",
+  "file": "air_on_g.mxl",
+  "title": "Air on the G String",
+  "composer": "J. S. Bach",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 85
+ },
+ {
+  "id": "cat:public/amazing_grace.mxl",
+  "file": "amazing_grace.mxl",
+  "title": "Amazing Grace",
+  "composer": "Traditional (New Britain)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 2,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/and_can_it_be.mxl",
+  "file": "and_can_it_be.mxl",
+  "title": "And Can It Be",
+  "composer": "Thomas Campbell (Sagina)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 36
+ },
+ {
+  "id": "cat:public/angels_from_realms.mxl",
+  "file": "angels_from_realms.mxl",
+  "title": "Angels from the Realms of Glory",
+  "composer": "Henry Smart",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "B♭ major",
+  "difficulty": 3,
+  "measures": 12
+ },
+ {
+  "id": "cat:public/angels_we_have_heard.mxl",
+  "file": "angels_we_have_heard.mxl",
+  "title": "Angels We Have Heard on High",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 104
+ },
+ {
+  "id": "cat:public/at_the_name.mxl",
+  "file": "at_the_name.mxl",
+  "title": "At the Name of Jesus",
+  "composer": "Traditional",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/auld_lang_syne.mxl",
+  "file": "auld_lang_syne.mxl",
+  "title": "Auld Lang Syne",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/away_in_a_manger.mxl",
+  "file": "away_in_a_manger.mxl",
+  "title": "Away in a Manger",
+  "composer": "William J. Kirkpatrick",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/be_thou_my_vision.mxl",
+  "file": "be_thou_my_vision.mxl",
+  "title": "Be Thou My Vision",
+  "composer": "Traditional (Slane)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 43
+ },
+ {
+  "id": "cat:public/bleak_midwinter.mxl",
+  "file": "bleak_midwinter.mxl",
+  "title": "In the Bleak Midwinter",
+  "composer": "Gustav Holst",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/blessed_assurance.mxl",
+  "file": "blessed_assurance.mxl",
+  "title": "Blessed Assurance",
+  "composer": "Phoebe Knapp",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 22
+ },
+ {
+  "id": "cat:public/blue_danube.mxl",
+  "file": "blue_danube.mxl",
+  "title": "The Blue Danube",
+  "composer": "Johann Strauss II",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 43
+ },
+ {
+  "id": "cat:public/brahms_lullaby.mxl",
+  "file": "brahms_lullaby.mxl",
+  "title": "Brahms' Lullaby",
+  "composer": "Johannes Brahms",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "E♭ major",
+  "difficulty": 5,
+  "measures": 38
+ },
+ {
+  "id": "cat:public/can_can.mxl",
+  "file": "can_can.mxl",
+  "title": "Can-Can",
+  "composer": "Jacques Offenbach",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "D major",
+  "difficulty": 5,
+  "measures": 172
+ },
+ {
+  "id": "cat:public/canon_in_d.mxl",
+  "file": "canon_in_d.mxl",
+  "title": "Canon in D",
+  "composer": "Johann Pachelbel",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "D major",
+  "difficulty": 3,
+  "measures": 53
+ },
+ {
+  "id": "cat:public/carol_of_the_bells.mxl",
+  "file": "carol_of_the_bells.mxl",
+  "title": "Carol of the Bells",
+  "composer": "Mykola Leontovych",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "B♭ major",
+  "difficulty": 3,
+  "measures": 25
+ },
+ {
+  "id": "cat:public/clair_de_lune.mxl",
+  "file": "clair_de_lune.mxl",
+  "title": "Clair de Lune",
+  "composer": "Claude Debussy",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/come_long_expected.mxl",
+  "file": "come_long_expected.mxl",
+  "title": "Come, Thou Long-Expected Jesus",
+  "composer": "Rowland Prichard (Hyfrydol)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 2,
+  "measures": 32
+ },
+ {
+  "id": "cat:public/come_thou_fount.mxl",
+  "file": "come_thou_fount.mxl",
+  "title": "Come, Thou Fount of Every Blessing",
+  "composer": "Nettleton",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "E♭ major",
+  "difficulty": 5,
+  "measures": 36
+ },
+ {
+  "id": "cat:public/coventry_carol.mxl",
+  "file": "coventry_carol.mxl",
+  "title": "Coventry Carol",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 32
+ },
+ {
+  "id": "cat:public/danny_boy.mxl",
+  "file": "danny_boy.mxl",
+  "title": "Danny Boy (Londonderry Air)",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "E♭ major",
+  "difficulty": 5,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/deck_the_halls.mxl",
+  "file": "deck_the_halls.mxl",
+  "title": "Deck the Halls",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/ding_dong_merrily.mxl",
+  "file": "ding_dong_merrily.mxl",
+  "title": "Ding Dong Merrily on High",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "D major",
+  "difficulty": 2,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/frere_jacques.mxl",
+  "file": "frere_jacques.mxl",
+  "title": "Frère Jacques",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "D major",
+  "difficulty": 3,
+  "measures": 8
+ },
+ {
+  "id": "sample:fur_elise.musicxml",
+  "file": "fur_elise.musicxml",
+  "title": "Für Elise",
+  "composer": "Ludwig van Beethoven",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "A minor",
+  "difficulty": 4,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/go_tell_it.mxl",
+  "file": "go_tell_it.mxl",
+  "title": "Go Tell It on the Mountain",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/god_rest_ye.mxl",
+  "file": "god_rest_ye.mxl",
+  "title": "God Rest Ye Merry, Gentlemen",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 21
+ },
+ {
+  "id": "cat:public/good_christian_men.mxl",
+  "file": "good_christian_men.mxl",
+  "title": "Good Christian Men, Rejoice",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 36
+ },
+ {
+  "id": "cat:public/good_king_wenceslas.mxl",
+  "file": "good_king_wenceslas.mxl",
+  "title": "Good King Wenceslas",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/greensleeves.mxl",
+  "file": "greensleeves.mxl",
+  "title": "Greensleeves",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/guide_me.mxl",
+  "file": "guide_me.mxl",
+  "title": "Guide Me, O Thou Great Jehovah",
+  "composer": "John Hughes (Cwm Rhondda)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 14
+ },
+ {
+  "id": "cat:public/gymnopedie_1.mxl",
+  "file": "gymnopedie_1.mxl",
+  "title": "Gymnopédie No. 1",
+  "composer": "Erik Satie",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 78
+ },
+ {
+  "id": "cat:public/happy_birthday.mxl",
+  "file": "happy_birthday.mxl",
+  "title": "Happy Birthday",
+  "composer": "Mildred & Patty Hill",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 23
+ },
+ {
+  "id": "cat:public/happy_farmer.mxl",
+  "file": "happy_farmer.mxl",
+  "title": "The Happy Farmer",
+  "composer": "Robert Schumann",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 21
+ },
+ {
+  "id": "cat:public/hark_the_herald.mxl",
+  "file": "hark_the_herald.mxl",
+  "title": "Hark! The Herald Angels Sing",
+  "composer": "Felix Mendelssohn",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "C major",
+  "difficulty": 4,
+  "measures": 40
+ },
+ {
+  "id": "cat:public/holly_and_ivy.mxl",
+  "file": "holly_and_ivy.mxl",
+  "title": "The Holly and the Ivy",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/home_on_the_range.mxl",
+  "file": "home_on_the_range.mxl",
+  "title": "Home on the Range",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/how_great_thou_art.mxl",
+  "file": "how_great_thou_art.mxl",
+  "title": "How Great Thou Art",
+  "composer": "Swedish folk melody",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 95
+ },
+ {
+  "id": "cat:public/i_cannot_tell.mxl",
+  "file": "i_cannot_tell.mxl",
+  "title": "I Cannot Tell",
+  "composer": "Londonderry Air",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 14
+ },
+ {
+  "id": "cat:public/i_saw_three_ships.mxl",
+  "file": "i_saw_three_ships.mxl",
+  "title": "I Saw Three Ships",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 7
+ },
+ {
+  "id": "cat:public/jesu_joy.mxl",
+  "file": "jesu_joy.mxl",
+  "title": "Jesu, Joy of Man's Desiring",
+  "composer": "J. S. Bach",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "G major",
+  "difficulty": 5,
+  "measures": 54
+ },
+ {
+  "id": "cat:public/jesus_paid_it_all.mxl",
+  "file": "jesus_paid_it_all.mxl",
+  "title": "Jesus Paid It All",
+  "composer": "John T. Grape",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "E♭ major",
+  "difficulty": 5,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/jingle_bells.mxl",
+  "file": "jingle_bells.mxl",
+  "title": "Jingle Bells",
+  "composer": "James Lord Pierpont",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 4,
+  "measures": 25
+ },
+ {
+  "id": "cat:public/jolly_old_st_nick.mxl",
+  "file": "jolly_old_st_nick.mxl",
+  "title": "Jolly Old Saint Nicholas",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "A major",
+  "difficulty": 5,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/joy_to_the_world.mxl",
+  "file": "joy_to_the_world.mxl",
+  "title": "Joy to the World",
+  "composer": "G. F. Handel / Lowell Mason",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 73
+ },
+ {
+  "id": "cat:public/liebestraum.mxl",
+  "file": "liebestraum.mxl",
+  "title": "Liebestraum No. 3",
+  "composer": "Franz Liszt",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 36
+ },
+ {
+  "id": "cat:public/london_bridge.mxl",
+  "file": "london_bridge.mxl",
+  "title": "London Bridge",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "F major",
+  "difficulty": 2,
+  "measures": 8
+ },
+ {
+  "id": "cat:public/maple_leaf_rag.mxl",
+  "file": "maple_leaf_rag.mxl",
+  "title": "Maple Leaf Rag",
+  "composer": "Scott Joplin",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "A♭ major",
+  "difficulty": 5,
+  "measures": 145
+ },
+ {
+  "id": "cat:public/mary_lamb.mxl",
+  "file": "mary_lamb.mxl",
+  "title": "Mary Had a Little Lamb",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 8
+ },
+ {
+  "id": "cat:public/midnight_clear.mxl",
+  "file": "midnight_clear.mxl",
+  "title": "It Came Upon the Midnight Clear",
+  "composer": "Richard Storrs Willis",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "B♭ major",
+  "difficulty": 5,
+  "measures": 20
+ },
+ {
+  "id": "cat:public/minuet_in_g.mxl",
+  "file": "minuet_in_g.mxl",
+  "title": "Minuet in G",
+  "composer": "Christian Petzold",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 64
+ },
+ {
+  "id": "cat:public/moonlight_sonata.mxl",
+  "file": "moonlight_sonata.mxl",
+  "title": "Moonlight Sonata (1st mvt)",
+  "composer": "Ludwig van Beethoven",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "E major",
+  "difficulty": 5,
+  "measures": 69
+ },
+ {
+  "id": "cat:public/mountain_king.mxl",
+  "file": "mountain_king.mxl",
+  "title": "In the Hall of the Mountain King",
+  "composer": "Edvard Grieg",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "D major",
+  "difficulty": 5,
+  "measures": 87
+ },
+ {
+  "id": "cat:public/new_world_largo.mxl",
+  "file": "new_world_largo.mxl",
+  "title": "Largo (New World Symphony)",
+  "composer": "Antonín Dvořák",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "D major",
+  "difficulty": 3,
+  "measures": 15
+ },
+ {
+  "id": "cat:public/nocturne_op9_2.mxl",
+  "file": "nocturne_op9_2.mxl",
+  "title": "Nocturne Op. 9 No. 2",
+  "composer": "Frédéric Chopin",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "E♭ major",
+  "difficulty": 4,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/nothing_but_the_blood.mxl",
+  "file": "nothing_but_the_blood.mxl",
+  "title": "Nothing but the Blood",
+  "composer": "Robert Lowry",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 2,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/o_christmas_tree.mxl",
+  "file": "o_christmas_tree.mxl",
+  "title": "O Christmas Tree",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/o_come_all_ye.mxl",
+  "file": "o_come_all_ye.mxl",
+  "title": "O Come, All Ye Faithful",
+  "composer": "John Francis Wade",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 23
+ },
+ {
+  "id": "cat:public/o_come_emmanuel.mxl",
+  "file": "o_come_emmanuel.mxl",
+  "title": "O Come, O Come, Emmanuel",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "E minor",
+  "difficulty": 3,
+  "measures": 20
+ },
+ {
+  "id": "cat:public/o_holy_night.mxl",
+  "file": "o_holy_night.mxl",
+  "title": "O Holy Night",
+  "composer": "Adolphe Adam",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "E major",
+  "difficulty": 5,
+  "measures": 123
+ },
+ {
+  "id": "cat:public/o_little_town.mxl",
+  "file": "o_little_town.mxl",
+  "title": "O Little Town of Bethlehem",
+  "composer": "Lewis Redner",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 20
+ },
+ {
+  "id": "sample:ode_to_joy.musicxml",
+  "file": "ode_to_joy.musicxml",
+  "title": "Ode to Joy",
+  "composer": "Ludwig van Beethoven",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/oh_susanna.mxl",
+  "file": "oh_susanna.mxl",
+  "title": "Oh! Susanna",
+  "composer": "Stephen Foster",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "D major",
+  "difficulty": 3,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/old_macdonald.mxl",
+  "file": "old_macdonald.mxl",
+  "title": "Old MacDonald Had a Farm",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 20
+ },
+ {
+  "id": "cat:public/onward_christian.mxl",
+  "file": "onward_christian.mxl",
+  "title": "Onward, Christian Soldiers",
+  "composer": "Arthur Sullivan",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 24
+ },
+ {
+  "id": "cat:public/pomp_circumstance.mxl",
+  "file": "pomp_circumstance.mxl",
+  "title": "Pomp and Circumstance No. 1",
+  "composer": "Edward Elgar",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 40
+ },
+ {
+  "id": "cat:public/prelude_e_minor.mxl",
+  "file": "prelude_e_minor.mxl",
+  "title": "Prelude in E minor Op. 28 No. 4",
+  "composer": "Frédéric Chopin",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "G major",
+  "difficulty": 4,
+  "measures": 26
+ },
+ {
+  "id": "cat:public/prelude_in_c.mxl",
+  "file": "prelude_in_c.mxl",
+  "title": "Prelude in C (BWV 846)",
+  "composer": "J. S. Bach",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 34
+ },
+ {
+  "id": "cat:public/rock_of_ages.mxl",
+  "file": "rock_of_ages.mxl",
+  "title": "Rock of Ages",
+  "composer": "Thomas Hastings",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "B♭ major",
+  "difficulty": 4,
+  "measures": 13
+ },
+ {
+  "id": "cat:public/row_your_boat.mxl",
+  "file": "row_your_boat.mxl",
+  "title": "Row, Row, Row Your Boat",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 8
+ },
+ {
+  "id": "cat:public/royal_davids_city.mxl",
+  "file": "royal_davids_city.mxl",
+  "title": "Once in Royal David's City",
+  "composer": "Henry John Gauntlett",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 13
+ },
+ {
+  "id": "cat:public/saints.mxl",
+  "file": "saints.mxl",
+  "title": "When the Saints Go Marching In",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 34
+ },
+ {
+  "id": "cat:public/scarborough_fair.mxl",
+  "file": "scarborough_fair.mxl",
+  "title": "Scarborough Fair",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 137
+ },
+ {
+  "id": "cat:public/silent_night.mxl",
+  "file": "silent_night.mxl",
+  "title": "Silent Night",
+  "composer": "Franz Gruber",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 24
+ },
+ {
+  "id": "cat:public/solid_rock.mxl",
+  "file": "solid_rock.mxl",
+  "title": "My Hope Is Built (The Solid Rock)",
+  "composer": "William Bradbury",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/sonata_k545.mxl",
+  "file": "sonata_k545.mxl",
+  "title": "Sonata in C K. 545 (1st mvt)",
+  "composer": "W. A. Mozart",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 5,
+  "measures": 146
+ },
+ {
+  "id": "cat:public/spring_vivaldi.mxl",
+  "file": "spring_vivaldi.mxl",
+  "title": "Spring (Four Seasons)",
+  "composer": "Antonio Vivaldi",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "E major",
+  "difficulty": 5,
+  "measures": 63
+ },
+ {
+  "id": "cat:public/sugar_plum.mxl",
+  "file": "sugar_plum.mxl",
+  "title": "Dance of the Sugar Plum Fairy",
+  "composer": "P. I. Tchaikovsky",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 5,
+  "measures": 52
+ },
+ {
+  "id": "cat:public/swan_lake.mxl",
+  "file": "swan_lake.mxl",
+  "title": "Swan Lake Theme",
+  "composer": "P. I. Tchaikovsky",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 32
+ },
+ {
+  "id": "cat:public/swing_low.mxl",
+  "file": "swing_low.mxl",
+  "title": "Swing Low, Sweet Chariot",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "F major",
+  "difficulty": 2,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/take_my_life.mxl",
+  "file": "take_my_life.mxl",
+  "title": "Take My Life and Let It Be",
+  "composer": "Traditional",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/the_entertainer.mxl",
+  "file": "the_entertainer.mxl",
+  "title": "The Entertainer",
+  "composer": "Scott Joplin",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 104
+ },
+ {
+  "id": "cat:public/the_first_noel.mxl",
+  "file": "the_first_noel.mxl",
+  "title": "The First Noel",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "D major",
+  "difficulty": 3,
+  "measures": 26
+ },
+ {
+  "id": "cat:public/thousand_tongues.mxl",
+  "file": "thousand_tongues.mxl",
+  "title": "O for a Thousand Tongues to Sing",
+  "composer": "Carl Gläser (Azmon)",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "A major",
+  "difficulty": 4,
+  "measures": 11
+ },
+ {
+  "id": "cat:public/to_god_be_the_glory.mxl",
+  "file": "to_god_be_the_glory.mxl",
+  "title": "To God Be the Glory",
+  "composer": "William Doane",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "G major",
+  "difficulty": 3,
+  "measures": 34
+ },
+ {
+  "id": "cat:public/traumerei.mxl",
+  "file": "traumerei.mxl",
+  "title": "Träumerei",
+  "composer": "Robert Schumann",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/trust_and_obey.mxl",
+  "file": "trust_and_obey.mxl",
+  "title": "Trust and Obey",
+  "composer": "Daniel Towner",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 26
+ },
+ {
+  "id": "cat:public/turkish_march.mxl",
+  "file": "turkish_march.mxl",
+  "title": "Rondo alla Turca",
+  "composer": "W. A. Mozart",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 4,
+  "measures": 52
+ },
+ {
+  "id": "cat:public/twelve_days.mxl",
+  "file": "twelve_days.mxl",
+  "title": "The Twelve Days of Christmas",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 45
+ },
+ {
+  "id": "sample:twinkle.musicxml",
+  "file": "twinkle.musicxml",
+  "title": "Twinkle, Twinkle, Little Star",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "C major",
+  "difficulty": 2,
+  "measures": 12
+ },
+ {
+  "id": "cat:public/up_on_the_housetop.mxl",
+  "file": "up_on_the_housetop.mxl",
+  "title": "Up on the Housetop",
+  "composer": "Benjamin Hanby",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 32
+ },
+ {
+  "id": "cat:public/waltz_a_minor.mxl",
+  "file": "waltz_a_minor.mxl",
+  "title": "Waltz in A minor",
+  "composer": "Frédéric Chopin",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 33
+ },
+ {
+  "id": "cat:public/waltzing_matilda.mxl",
+  "file": "waltzing_matilda.mxl",
+  "title": "Waltzing Matilda",
+  "composer": "Traditional",
+  "categories": [
+   "Folk"
+  ],
+  "keyName": "D major",
+  "difficulty": 4,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/we_three_kings.mxl",
+  "file": "we_three_kings.mxl",
+  "title": "We Three Kings",
+  "composer": "John Henry Hopkins Jr.",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 34
+ },
+ {
+  "id": "cat:public/we_wish_you.mxl",
+  "file": "we_wish_you.mxl",
+  "title": "We Wish You a Merry Christmas",
+  "composer": "Traditional",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "F major",
+  "difficulty": 3,
+  "measures": 17
+ },
+ {
+  "id": "cat:public/wedding_march.mxl",
+  "file": "wedding_march.mxl",
+  "title": "Wedding March",
+  "composer": "Felix Mendelssohn",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 4,
+  "measures": 188
+ },
+ {
+  "id": "cat:public/what_a_friend.mxl",
+  "file": "what_a_friend.mxl",
+  "title": "What a Friend We Have in Jesus",
+  "composer": "Charles Converse",
+  "categories": [
+   "Hymns"
+  ],
+  "keyName": "F major",
+  "difficulty": 4,
+  "measures": 16
+ },
+ {
+  "id": "cat:public/what_child.mxl",
+  "file": "what_child.mxl",
+  "title": "What Child Is This?",
+  "composer": "Traditional (Greensleeves)",
+  "categories": [
+   "Christmas"
+  ],
+  "keyName": "E major",
+  "difficulty": 5,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/william_tell.mxl",
+  "file": "william_tell.mxl",
+  "title": "William Tell Overture (Finale)",
+  "composer": "Gioachino Rossini",
+  "categories": [
+   "Classical"
+  ],
+  "keyName": "C major",
+  "difficulty": 3,
+  "measures": 18
+ },
+ {
+  "id": "cat:public/yankee_doodle.mxl",
+  "file": "yankee_doodle.mxl",
+  "title": "Yankee Doodle",
+  "composer": "Traditional",
+  "categories": [
+   "Kids"
+  ],
+  "keyName": "G major",
+  "difficulty": 2,
+  "measures": 16
+ }
+]

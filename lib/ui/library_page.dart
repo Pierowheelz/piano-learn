@@ -20,7 +20,13 @@ class LibraryPage extends StatefulWidget {
 class _LibraryPageState extends State<LibraryPage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   String _query = '';
+  String? _category; // null = all
   bool _importing = false;
+
+  static const _myImports = 'My imports';
+  static const _order = ['Church', 'Hymns', 'Christmas', 'Classical', 'Folk', 'Kids'];
+
+  List<String> _cats(SongEntry s) => s.bundled ? s.categories : const [_myImports];
 
   SongLibrary get library => widget.services.library;
 
@@ -92,7 +98,15 @@ class _LibraryPageState extends State<LibraryPage> {
         builder: (context, _) {
           if (!library.loaded) return const Center(child: CircularProgressIndicator());
           final q = _query.toLowerCase();
+          final present = {for (final s in library.songs) ..._cats(s)};
+          final categories = [
+            ..._order.where(present.contains),
+            ...(present.difference({..._order, _myImports}).toList()..sort()),
+            if (present.contains(_myImports)) _myImports,
+          ];
+          final category = categories.contains(_category) ? _category : null;
           final songs = library.songs
+              .where((s) => category == null || _cats(s).contains(category))
               .where((s) => q.isEmpty || s.title.toLowerCase().contains(q) || (s.composer ?? '').toLowerCase().contains(q))
               .toList()
             ..sort((a, b) => a.difficulty != b.difficulty ? a.difficulty - b.difficulty : a.title.compareTo(b.title));
@@ -103,17 +117,32 @@ class _LibraryPageState extends State<LibraryPage> {
                 child: TextField(
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
-                    hintText: 'Search your songs by title or composer',
+                    hintText: 'Search by title or composer',
                     border: OutlineInputBorder(),
                   ),
                   onChanged: (v) => setState(() => _query = v),
                 ),
               ),
             ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              sliver: SliverToBoxAdapter(
+                child: Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final c in [null, ...categories])
+                    ChoiceChip(
+                      label: Text(c == null
+                          ? 'All (${library.songs.length})'
+                          : '$c (${library.songs.where((s) => _cats(s).contains(c)).length})'),
+                      selected: category == c,
+                      onSelected: (_) => setState(() => _category = c),
+                    ),
+                ]),
+              ),
+            ),
             if (songs.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: Text('No songs match "$_query"', style: theme.textTheme.bodyLarge)),
+                child: Center(child: Text('No songs match', style: theme.textTheme.bodyLarge)),
               ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 96),

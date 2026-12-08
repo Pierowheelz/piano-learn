@@ -27,7 +27,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/songs/
+    - assets/catalogue/public/
+    - assets/catalogue/church/
   fonts:
     - family: Bravura
       fonts:

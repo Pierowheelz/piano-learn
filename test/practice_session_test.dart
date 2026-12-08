@@ -10,7 +10,7 @@ import 'package:piano_learn/score/score.dart';
 void main() {
   testWidgets('tempo mode: first tap arms, the first note played starts the run there', (tester) async {
     final kb = KeyboardState();
-    final score = parseScoreBytes(File('assets/songs/twinkle.musicxml').readAsBytesSync());
+    final score = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
     final s = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync());
     final c4 = score.notes.firstWhere((n) => n.midi == 60);
 

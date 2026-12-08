@@ -20,6 +20,7 @@ class SongEntry {
     required this.path,
     required this.bundled,
     required this.added,
+    this.categories = const [],
     this.best,
   });
 
@@ -32,6 +33,7 @@ class SongEntry {
   final String path; // asset key (bundled) or file path (imported)
   final bool bundled;
   final DateTime added;
+  final List<String> categories; // catalogue sections; empty for imports
   double? best; // best accuracy 0..1
 
   Map<String, Object?> toJson() => {
@@ -44,6 +46,7 @@ class SongEntry {
         'path': path,
         'bundled': bundled,
         'added': added.toIso8601String(),
+        'categories': categories,
         'best': best,
       };
 
@@ -57,6 +60,7 @@ class SongEntry {
         path: j['path'] as String,
         bundled: j['bundled'] as bool,
         added: DateTime.parse(j['added'] as String),
+        categories: [...?(j['categories'] as List?)?.cast<String>()],
         best: (j['best'] as num?)?.toDouble(),
       );
 
@@ -74,11 +78,9 @@ class SongEntry {
 }
 
 class SongLibrary extends ChangeNotifier {
-  static const _samples = [
-    'assets/songs/twinkle.musicxml',
-    'assets/songs/ode_to_joy.musicxml',
-    'assets/songs/fur_elise.musicxml',
-  ];
+  /// Bundled catalogue folders; each has an index.json written by
+  /// tool/build_catalogue.dart. The church folder is git-ignored and may be empty.
+  static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church'];
 
   List<SongEntry> songs = [];
   late Directory _dir;
@@ -97,22 +99,32 @@ class SongLibrary extends ChangeNotifier {
         debugPrint('Library index unreadable, rebuilding: $e');
       }
     }
-    // Make sure every bundled sample is present (and refreshed if regenerated).
-    for (final asset in _samples) {
-      final id = 'sample:${asset.split('/').last}';
+    // Replace bundled entries with the current catalogue, keeping best scores.
+    final best = {for (final s in songs) s.id: s.best};
+    final bundled = <SongEntry>[];
+    for (final dir in _catalogues) {
       try {
-        final score = parseScoreBytes((await rootBundle.load(asset)).buffer.asUint8List(), fileName: asset);
-        final fresh = SongEntry.fromScore(id, score, asset, bundled: true);
-        final i = songs.indexWhere((s) => s.id == id);
-        if (i < 0) {
-          songs.add(fresh);
-        } else {
-          songs[i] = fresh..best = songs[i].best;
+        final list = jsonDecode(await rootBundle.loadString('$dir/index.json')) as List;
+        for (final e in list.cast<Map<String, dynamic>>()) {
+          bundled.add(SongEntry(
+            id: e['id'] as String,
+            title: e['title'] as String,
+            composer: e['composer'] as String?,
+            keyName: e['keyName'] as String,
+            difficulty: e['difficulty'] as int,
+            measures: e['measures'] as int,
+            path: '$dir/${e['file']}',
+            bundled: true,
+            added: DateTime(2026),
+            categories: [...(e['categories'] as List).cast<String>()],
+            best: best[e['id']],
+          ));
         }
       } catch (e) {
-        debugPrint('Sample $asset failed to load: $e');
+        debugPrint('Catalogue $dir not loaded: $e');
       }
     }
+    songs = [...bundled, ...songs.where((s) => !s.bundled)];
     loaded = true;
     await _save();
     notifyListeners();

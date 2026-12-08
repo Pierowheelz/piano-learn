@@ -58,7 +58,7 @@ void main() {
   });
 
   test('Für Elise: pickup, repeat back to bar 1, D♯ and natural', () {
-    final s = load('assets/songs/fur_elise.musicxml');
+    final s = load('assets/catalogue/public/fur_elise.musicxml');
     expect(s.measures.first.length, ticksPerQuarter ~/ 2); // two 16ths
     expect(s.measures.map((m) => m.number).toList(),
         ['0', '1', '2', '3', '4', '5', '6', '7', '8', '1', '2', '3', '4', '5', '6', '7', '9']);
@@ -70,12 +70,12 @@ void main() {
 
   test('all samples parse with sensible difficulty', () {
     for (final f in ['twinkle', 'ode_to_joy', 'fur_elise']) {
-      final s = load('assets/songs/$f.musicxml');
+      final s = load('assets/catalogue/public/$f.musicxml');
       expect(s.notes, isNotEmpty);
       expect(s.difficulty, inInclusiveRange(1, 5));
     }
-    expect(load('assets/songs/twinkle.musicxml').difficulty,
-        lessThan(load('assets/songs/fur_elise.musicxml').difficulty));
+    expect(load('assets/catalogue/public/twinkle.musicxml').difficulty,
+        lessThan(load('assets/catalogue/public/fur_elise.musicxml').difficulty));
   });
   test('a 3-bar first ending skips all its bars on the second pass', () {
     String bar(int n, [String barlines = '']) =>
@@ -91,5 +91,29 @@ void main() {
         '$fwd<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure>'
         '${bar(2, e1)}${bar(3)}${bar(4, e1end)}${bar(5, e2)}</part></score-partwise>');
     expect(s.measures.map((m) => m.number), ['1', '2', '3', '4', '1', '5']);
+  });
+
+  group('playbackOrder', () {
+    ({bool forward, bool backward, int times, List<int>? endings}) b(
+            {bool f = false, bool bk = false, List<int>? e}) =>
+        (forward: f, backward: bk, times: 2, endings: e);
+
+    test('1st/2nd endings then a later repeat', () {
+      // |: 0 [1]1 :| [2]2  3 |: 4 :|
+      expect(playbackOrder([b(f: true), b(e: [1], bk: true), b(e: [2]), b(), b(f: true, bk: true)]),
+          [0, 1, 0, 2, 3, 4, 4]);
+    });
+
+    test('a 1st-time-only bar inside a repeat keeps the pass count', () {
+      // |: 0 [1]1 2 [1]3 :| [2]4
+      expect(playbackOrder([b(f: true), b(e: [1]), b(), b(e: [1], bk: true), b(e: [2])]),
+          [0, 1, 2, 3, 0, 2, 4]);
+    });
+
+    test('backward repeat with no forward after a volta repeats from the volta exit', () {
+      // |: 0 [1]1 :| [2]2  3 :|
+      expect(playbackOrder([b(f: true), b(e: [1], bk: true), b(e: [2]), b(bk: true)]),
+          [0, 1, 0, 2, 3, 3]);
+    });
   });
 }
