@@ -1,0 +1,49 @@
+import 'package:flutter/foundation.dart';
+
+/// Which piano keys are sounding right now.
+///
+/// A key is *held* while it is physically down. If it is released while the
+/// sustain pedal is down it becomes *sustained* until the pedal lifts (or the
+/// key is struck again).
+class KeyboardState extends ChangeNotifier {
+  final Map<int, int> _held = {}; // MIDI note -> velocity
+  final Set<int> _sustained = {};
+  bool _pedalDown = false;
+
+  Map<int, int> get held => Map.unmodifiable(_held);
+  Set<int> get sustained => Set.unmodifiable(_sustained);
+  bool get pedalDown => _pedalDown;
+
+  /// Every note that should be drawn, held or sustained, sorted low to high.
+  List<int> get sounding => ({..._held.keys, ..._sustained}.toList()..sort());
+
+  void noteOn(int note, int velocity) {
+    if (velocity == 0) return noteOff(note); // running-status note-off
+    _held[note] = velocity;
+    _sustained.remove(note);
+    notifyListeners();
+  }
+
+  void noteOff(int note) {
+    if (_held.remove(note) == null) return;
+    if (_pedalDown) _sustained.add(note);
+    notifyListeners();
+  }
+
+  /// Sustain pedal (CC64). Values >= 64 mean down.
+  void pedal(bool down) {
+    if (down == _pedalDown) return;
+    _pedalDown = down;
+    if (!down) _sustained.clear();
+    notifyListeners();
+  }
+
+  /// Clears everything, e.g. when the keyboard disconnects mid-press.
+  void reset() {
+    if (_held.isEmpty && _sustained.isEmpty && !_pedalDown) return;
+    _held.clear();
+    _sustained.clear();
+    _pedalDown = false;
+    notifyListeners();
+  }
+}

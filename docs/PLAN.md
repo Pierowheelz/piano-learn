@@ -1,0 +1,52 @@
+# Piano Learn App: Plan
+
+A personal piano-learning app (in the style of Flowkey and Simply Piano). A digital piano connects over MIDI and you play along with scrolling sheet music.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Users | Personal use, sideloaded APK. No accounts or backend for now |
+| Platforms | Windows laptop (development and testing) and an Android 12+ tablet (daily use). Large screens, landscape and portrait |
+| Stack | Flutter (Dart) |
+| Piano | Built-in Bluetooth MIDI (also has USB) |
+| MIDI transports | USB on both platforms. **Bluetooth MIDI on both platforms** |
+| Music | Public-domain index (PDMX / OpenScore / Mutopia) plus your own imported files |
+| Sync | None. The tablet is the main device and each device keeps a local library |
+| "Own rate" | Wait mode: the cursor waits until you play the correct notes |
+| Roadmap extras | Hands-separate practice, progress and stats, fingering and note names |
+
+## Architecture
+
+```
+lib/
+  main.dart                  App shell, staff page, computer-keyboard test input
+  midi/midi_connection.dart  Discovery (USB + BLE), connect, remember, auto-reconnect, range
+  input/keyboard_state.dart  Held keys (any number), sustain pedal (CC64), sustained notes
+  notation/                  Grand staff CustomPainter (SMuFL Bravura font), pitch helpers
+  ui/connection_panel.dart   Status chip + slide-out connection panel
+  score/                     MusicXML parsing and a timed note model (later)
+  practice/                  Sweep cursor, tempo %, wait mode, scoring, loop, metronome (later)
+  library/                   Local song library, import, public-domain search index (later)
+```
+
+**MIDI:** `flutter_midi_command` handles USB (Android MidiManager / Windows WinMM). Its `flutter_midi_command_ble` add-on does Bluetooth MIDI directly over `universal_ble` on both Android and Windows. The app scans, connects (and pairs if the piano requires it) by itself, so there's no OS Settings step. The remembered device is matched by Bluetooth address (or by name for USB), and it reconnects whenever it reappears. The scan runs while the panel is open, or while waiting for a remembered Bluetooth keyboard.
+
+**Notation renderer:** a custom `CustomPainter` using Bravura glyphs. That's trivial for the MVP staff. For full scores we choose later between (a) our own simplified engraving, which gives full control over colouring and the cursor, and (b) Verovio in a WebView. Leaning towards (a).
+
+**Connection UX:** a slide-out panel (not a Settings page) opened from a status chip in the top bar. It shows the remembered device and its state, and offers scan / connect / forget plus the keyboard range (press the lowest and highest keys, or pick a 88/76/61 preset). The app reconnects automatically on launch and whenever the piano comes back into range.
+
+## Milestones
+
+1. **MVP: keyboard to staff.** Flutter app; USB and BLE MIDI on Windows and Android; connection panel with device memory and auto-reconnect; range detection; a blank grand staff showing pressed keys as dots (chords; held keys solid; keys released under the sustain pedal shown hollow until the pedal lifts; pedal indicator).
+2. **Score display.** MusicXML/MXL import, render the score, a static cursor.
+3. **Play mode.** Sweep cursor, tempo 100/75/50%, wait mode, note scoring (green / grey / red dot), metronome.
+4. **Practice loop.** A draggable loop start at bar lines, repeating that section.
+5. **Library and search.** Local library; a public-domain index grouped by song/artist showing key and difficulty; MIDI import.
+6. **Extras.** Hands separately, progress and stats, fingering and note names.
+7. **PDF import.** Audiveris on Windows (PDF → MusicXML), then import.
+
+## Open questions (later)
+
+- Hosting the PDMX index and files: bundle a curated subset, or download on demand?
+- Engraving approach for milestone 2 (see above).
