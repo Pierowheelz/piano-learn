@@ -74,7 +74,7 @@ class _LibraryPageState extends State<LibraryPage> {
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => FreePlayPage(services: widget.services))),
           ),
-          const SizedBox(width: 8),
+          ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
           const SizedBox(width: 16),
         ],

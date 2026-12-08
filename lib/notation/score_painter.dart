@@ -167,6 +167,10 @@ class _SystemPainter {
       }
     }
     canvas.drawLine(Offset(X(0), Y(systemTop)), Offset(X(0), Y(systemBottom)), thin);
+    if (line.first == 0) {
+      final x = X(line.headerWidth); // end of the empty lead-in bar
+      canvas.drawLine(Offset(x, Y(systemTop)), Offset(x, Y(systemBottom)), thin);
+    }
     if (score.staffCount == 2) {
       p.glyphs.paint(canvas, G.brace, Offset(X(-1.3), Y(systemBottom)), (systemBottom - systemTop) * sp, ink);
     }
@@ -561,7 +565,7 @@ class CursorPainter extends CustomPainter {
     final line = layout.lines[li];
     final step = (layout.systemHeight + ScorePainter.lineGap) * sp;
     final y0 = (li - linePos()) * step;
-    final x = (ScorePainter.leftMargin + line.xForTick(math.max(t, line.startTick.toDouble()))) * sp;
+    final x = (ScorePainter.leftMargin + line.xForTick(t)) * sp;
     final top = y0 + (ScoreLayout.staffTop(0) - 1.5) * sp;
     final bottom = y0 + (ScoreLayout.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
     final rect = RRect.fromRectAndRadius(Rect.fromLTRB(x - sp * 0.3, top, x + sp * 0.3, bottom), Radius.circular(sp * 0.3));

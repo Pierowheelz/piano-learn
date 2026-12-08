@@ -221,6 +221,12 @@ class Measure {
     final unit = ticksPerQuarter * 4 ~/ beatType;
     return (beatType >= 8 && beats % 3 == 0 && beats > 3) ? unit * 3 : unit;
   }
+
+  /// Count-in length: one full bar of this time signature, at least two clicks.
+  int get countInTicks {
+    final bar = beats * ticksPerQuarter * 4 ~/ beatType;
+    return bar > beatTicks ? bar : 2 * beatTicks;
+  }
 }
 
 class ClefChange {

@@ -18,6 +18,7 @@ class ScoreLayout {
   static const double staffGap = 5.0; // between bottom of upper and top of lower staff
   static const double bottomMargin = 2.5;
   static const double headWidth = 1.18;
+  static const double leadIn = 10.0; // empty bar before the first measure for the count-in sweep
 
   double get systemHeight =>
       topMargin + 4 + (score.staffCount == 2 ? staffGap + 4 : 0) + bottomMargin;
@@ -85,7 +86,7 @@ class ScoreLayout {
     var i = 0;
     while (i < ms.length) {
       final first = i;
-      final header = _headerWidth(ms[first], first == 0 || ms[first].showTime);
+      final header = _headerWidth(ms[first], first == 0 || ms[first].showTime) + (first == 0 ? leadIn : 0);
       final available = lineWidth - header;
       var used = 0.0;
       final members = <_MeasureSpacing>[];
@@ -175,6 +176,9 @@ class SystemLine {
       }
     }
     _anchors.add((measures.last.measure.end.toDouble(), width));
+    if (first == 0) {
+      _anchors.insert(0, (-score.measures.first.countInTicks.toDouble(), headerWidth - ScoreLayout.leadIn));
+    }
   }
 
   final int first, last; // measure indices

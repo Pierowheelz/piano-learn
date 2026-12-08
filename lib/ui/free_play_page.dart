@@ -21,7 +21,7 @@ class FreePlayPage extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Free play'),
-          actions: [ConnectionChip(midi: services.midi), const SizedBox(width: 16)],
+          actions: [ThemeToggle(services), ConnectionChip(midi: services.midi), const SizedBox(width: 16)],
         ),
         endDrawer: ConnectionPanel(midi: services.midi),
         body: ListenableBuilder(

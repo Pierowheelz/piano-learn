@@ -13,7 +13,8 @@ enum PracticeMode { tempo, wait }
 
 enum NoteState { pending, hit, missed }
 
-enum SessionState { stopped, countIn, playing, finished }
+/// [armed]: tempo mode waiting for the first note (tap play again to count in).
+enum SessionState { stopped, armed, countIn, playing, finished }
 
 enum Hands { both, right, left }
 
@@ -61,7 +62,7 @@ class PracticeSession extends ChangeNotifier {
 
   final Map<int, NoteState> _states = {};
   Duration? _lastFrame;
-  double _countInPos = 0, _countInLength = 0, _countInBeat = 0;
+  double _countInPos = 0, _countInLength = 0, _countInBeat = 0, _countInTarget = 0;
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
@@ -105,7 +106,12 @@ class PracticeSession extends ChangeNotifier {
     return s.total == 0 ? 0 : s.hit / (s.total + s.wrong);
   }
 
-  double get _ticksPerSecond => score.tempoAt(math.max(0, tick.value.floor())) / 60 * ticksPerQuarter * speed;
+  // Count-in runs at the tempo of the start position, not of the bar it sweeps.
+  double get _ticksPerSecond =>
+      score.tempoAt(math.max(0, (state == SessionState.countIn ? _countInTarget : tick.value).floor())) /
+      60 *
+      ticksPerQuarter *
+      speed;
 
   // --- Controls -----------------------------------------------------------
 
@@ -115,6 +121,13 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
+    if (mode == PracticeMode.tempo && state != SessionState.armed) {
+      // First tap: start on the first note you play. Second tap: count in.
+      state = SessionState.armed;
+      _syncWait();
+      notifyListeners();
+      return;
+    }
     if (mode == PracticeMode.tempo) {
       _beginCountIn();
     } else {
@@ -127,7 +140,9 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void pause() {
+    if (state == SessionState.armed) state = SessionState.stopped;
     if (!running) return;
+    if (state == SessionState.countIn) tick.value = _countInTarget;
     state = SessionState.stopped;
     _ticker.stop();
     countInBeatsLeft = 0;
@@ -218,13 +233,15 @@ class PracticeSession extends ChangeNotifier {
   void _beginCountIn() {
     final m = score.measures[score.measureAt(tick.value.floor())];
     _countInBeat = m.beatTicks.toDouble();
-    final beats = math.max(2, (m.length / m.beatTicks).round());
-    _countInLength = _countInBeat * beats;
+    _countInLength = m.countInTicks.toDouble();
     _countInPos = 0;
-    countInBeatsLeft = beats;
+    countInBeatsLeft = (_countInLength / _countInBeat).round();
     state = SessionState.countIn;
     if (metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
+    // The cursor sweeps the bar before the start (or the empty lead-in bar).
+    _countInTarget = tick.value;
+    tick.value = _countInTarget - _countInLength;
   }
 
   void _onFrame(Duration elapsed) {
@@ -238,6 +255,7 @@ class PracticeSession extends ChangeNotifier {
       final before = (_countInPos / _countInBeat).floor();
       _countInPos += dt * rate;
       final after = (_countInPos / _countInBeat).floor();
+      tick.value = _countInTarget - _countInLength + math.min(_countInPos, _countInLength);
       if (_countInPos >= _countInLength) {
         state = SessionState.playing;
         countInBeatsLeft = 0;
@@ -336,6 +354,17 @@ class PracticeSession extends ChangeNotifier {
 
   void _onPress(int midi) {
     if (state == SessionState.finished) return;
+    if (state == SessionState.armed) {
+      // Tempo mode starts right at the first expected note.
+      final g = _waitGroup;
+      if (!g.any((n) => n.midi == midi && counts(n) && _states[n.id] == null)) return;
+      tick.value = g.first.onset.toDouble();
+      _clickedUpTo = tick.value - 0.5;
+      state = SessionState.playing;
+      _clickBeats(tick.value); // click with the note, not a frame later
+      _lastFrame = null;
+      if (!_ticker.isActive) _ticker.start();
+    }
     if (state == SessionState.stopped) {
       // Wait mode starts as soon as you play the first expected note.
       if (mode != PracticeMode.wait) return;
@@ -344,7 +373,7 @@ class PracticeSession extends ChangeNotifier {
       play();
     }
     final rate = _ticksPerSecond;
-    final t = state == SessionState.countIn ? tick.value - (_countInLength - _countInPos) : tick.value;
+    final t = tick.value;
     final early = _earlySeconds * rate, late = _lateSeconds * rate;
 
     ScoreNote? match;

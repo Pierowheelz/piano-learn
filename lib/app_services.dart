@@ -1,3 +1,6 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
@@ -5,10 +8,36 @@ import 'practice/metronome.dart';
 
 /// Long-lived app objects shared by every page.
 class AppServices {
-  AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome});
+  AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.prefs})
+      : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system);
 
   final KeyboardState keyboard;
   final MidiConnection midi;
   final SongLibrary library;
   final Metronome metronome;
+  final SharedPreferences prefs;
+
+  /// Light / dark choice, remembered. System default until first toggled.
+  final ValueNotifier<ThemeMode> themeMode;
+
+  void setThemeMode(ThemeMode mode) {
+    themeMode.value = mode;
+    prefs.setString('themeMode', mode.name);
+  }
+}
+
+/// App-bar button that switches between light and dark.
+class ThemeToggle extends StatelessWidget {
+  const ThemeToggle(this.services, {super.key});
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IconButton(
+      tooltip: dark ? 'Light mode' : 'Dark mode',
+      icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+      onPressed: () => services.setThemeMode(dark ? ThemeMode.light : ThemeMode.dark),
+    );
+  }
 }
