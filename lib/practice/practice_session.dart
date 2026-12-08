@@ -83,9 +83,6 @@ class PracticeSession extends ChangeNotifier {
 
   bool get running => state == SessionState.playing || state == SessionState.countIn;
 
-  /// Whether the playhead is currently held at a note in wait mode.
-  bool get waiting => mode == PracticeMode.wait && state == SessionState.playing && _waitTarget() == tick.value;
-
   ({int hit, int missed, int total, int wrong}) get stats {
     var hit = 0, missed = 0, total = 0;
     for (final n in _playable) {
@@ -102,6 +99,12 @@ class PracticeSession extends ChangeNotifier {
     return (hit: hit, missed: missed, total: total, wrong: wrongNotes.length);
   }
 
+  /// Run accuracy 0..1; wrong notes count against it (wait mode can't miss).
+  double get accuracy {
+    final s = stats;
+    return s.total == 0 ? 0 : s.hit / (s.total + s.wrong);
+  }
+
   double get _ticksPerSecond => score.tempoAt(math.max(0, tick.value.floor())) / 60 * ticksPerQuarter * speed;
 
   // --- Controls -----------------------------------------------------------
@@ -112,7 +115,6 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
-    _syncPointers();
     if (mode == PracticeMode.tempo) {
       _beginCountIn();
     } else {
@@ -156,11 +158,13 @@ class PracticeSession extends ChangeNotifier {
   void setMode(PracticeMode m) {
     pause();
     mode = m;
+    _syncPointers();
     notifyListeners();
   }
 
   void setHands(Hands h) {
     hands = h;
+    _syncWait();
     version++;
     notifyListeners();
   }
@@ -185,6 +189,7 @@ class PracticeSession extends ChangeNotifier {
 
   void _resetFrom(double t) {
     tick.value = t;
+    _clickedUpTo = t - 0.5;
     _states.removeWhere((id, _) => score.notes[_indexOfId(id)].onset >= t);
     wrongNotes.removeWhere((w) => w.tick >= t);
     _syncPointers();
@@ -195,11 +200,18 @@ class PracticeSession extends ChangeNotifier {
   late final Map<int, int> _idToIndex = {for (var i = 0; i < score.notes.length; i++) score.notes[i].id: i};
   int _indexOfId(int id) => _idToIndex[id]!;
 
+  int _firstFrom(double t) {
+    final i = _playable.indexWhere((n) => n.onset >= t);
+    return i < 0 ? _playable.length : i;
+  }
+
   void _syncPointers() {
-    final t = tick.value;
-    _missIdx = _playable.indexWhere((n) => n.onset >= t);
-    if (_missIdx < 0) _missIdx = _playable.length;
-    _waitIdx = _missIdx;
+    _missIdx = _firstFrom(tick.value);
+    _syncWait();
+  }
+
+  void _syncWait() {
+    _waitIdx = _firstFrom(tick.value);
     _advanceWait();
   }
 
@@ -305,6 +317,9 @@ class PracticeSession extends ChangeNotifier {
     return onset < rangeEndTick ? onset.toDouble() : null;
   }
 
+  /// The chord wait mode is waiting on, if it lies inside the play range.
+  List<ScoreNote> get _waitGroup => _waitTarget() == null ? const [] : _group(_waitIdx);
+
   List<ScoreNote> _group(int from) {
     if (from >= _playable.length) return const [];
     final onset = _playable[from].onset;
@@ -324,7 +339,8 @@ class PracticeSession extends ChangeNotifier {
     if (state == SessionState.stopped) {
       // Wait mode starts as soon as you play the first expected note.
       if (mode != PracticeMode.wait) return;
-      if (!_group(_waitIdx).any((n) => n.midi == midi && counts(n))) return;
+      if (tick.value < rangeStartTick || tick.value >= rangeEndTick) _resetFrom(rangeStartTick.toDouble()); // as play()
+      if (!_waitGroup.any((n) => n.midi == midi && counts(n))) return;
       play();
     }
     final rate = _ticksPerSecond;
@@ -333,16 +349,16 @@ class PracticeSession extends ChangeNotifier {
 
     ScoreNote? match;
     if (mode == PracticeMode.wait) {
-      match = _group(_waitIdx).where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
-      if (match == null && _group(_waitIdx).any((n) => n.midi == midi && _states[n.id] == NoteState.hit)) {
+      match = _waitGroup.where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
+      if (match == null && _waitGroup.any((n) => n.midi == midi && _states[n.id] == NoteState.hit)) {
         return; // re-striking a note already played
       }
     }
-    if (match == null) {
+    if (match == null && mode == PracticeMode.tempo) {
       var best = double.infinity;
-      for (var i = math.max(0, _missIdx - 8); i < _playable.length; i++) {
+      for (var i = _missIdx; i < _playable.length; i++) {
         final n = _playable[i];
-        if (n.onset > t + early) break;
+        if (n.onset > t + early || n.onset >= rangeEndTick) break;
         if (n.midi != midi || !counts(n) || _states[n.id] != null || n.onset < t - late) continue;
         final d = (n.onset - t).abs();
         if (d < best) {
@@ -352,8 +368,17 @@ class PracticeSession extends ChangeNotifier {
       }
     }
     if (match != null) {
-      _states[match.id] = NoteState.hit;
-      if (mode == PracticeMode.wait) _advanceWait();
+      // One key press sounds every voice that shares this pitch and onset.
+      for (final n in _playable) {
+        if (n.onset == match.onset && n.midi == midi && counts(n)) _states[n.id] = NoteState.hit;
+      }
+      if (mode == PracticeMode.wait) {
+        _advanceWait();
+        if (match.onset > tick.value) {
+          tick.value = match.onset.toDouble(); // follow the player
+          _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
+        }
+      }
     } else if (t >= rangeStartTick && t < rangeEndTick) {
       wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi));
       if (wrongNotes.length > 300) wrongNotes.removeAt(0);
@@ -365,8 +390,7 @@ class PracticeSession extends ChangeNotifier {
   void _finish() {
     state = SessionState.finished;
     _ticker.stop();
-    final s = stats;
-    if (s.total > 0) onFinished?.call(s.hit / s.total);
+    if (stats.total > 0) onFinished?.call(accuracy);
     notifyListeners();
   }
 

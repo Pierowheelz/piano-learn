@@ -26,7 +26,6 @@ abstract final class G {
   static const rest16th = '';
   static const rest32nd = '';
   static const rest64th = '';
-  static const pedal = '';
 
   static String timeSigDigits(int n) => String.fromCharCodes('$n'.codeUnits.map((c) => timeSig0 + c - 48));
 }

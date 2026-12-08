@@ -305,7 +305,7 @@ class Score {
   int get difficulty {
     final playable = notes.where((n) => n.playable).toList();
     if (playable.isEmpty || length == 0) return 1;
-    final seconds = _secondsAt(length);
+    final seconds = secondsAt(length.toDouble());
     final onsets = playable.map((n) => n.onset).toSet().length;
     final onsetsPerSecond = onsets / seconds; // how fast things happen
     final chordiness = playable.length / onsets; // avg notes per onset
@@ -322,8 +322,6 @@ class Score {
   }
 
   /// Wall-clock seconds at a tick at full tempo, honouring tempo changes.
-  double _secondsAt(int tick) => secondsAt(tick.toDouble());
-
   double secondsAt(double tick) {
     var seconds = 0.0;
     for (var i = 0; i < tempos.length; i++) {

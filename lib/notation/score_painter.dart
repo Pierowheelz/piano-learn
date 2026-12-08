@@ -196,7 +196,7 @@ class _SystemPainter {
   }
 
   /// Draws a key signature on every staff; returns its width.
-  double _keySig(int fifths, double x, int tick) {
+  double _keySig(int fifths, double x, int tick, {bool cancel = false}) {
     if (fifths == 0) return 0;
     const sharpsTreble = [45, 42, 46, 43, 40, 44, 41]; // F5 C5 G5 D5 A4 E5 B4
     const flatsTreble = [41, 44, 40, 43, 39, 42, 38]; // B4 E5 A4 D5 G4 C5 F4
@@ -210,7 +210,7 @@ class _SystemPainter {
       final positions = fifths > 0 ? sharpsTreble : flatsTreble;
       for (var i = 0; i < fifths.abs() && i < 7; i++) {
         final y = yFor(positions[i] + shift, s, tick);
-        p.glyphs.paint(canvas, fifths > 0 ? G.sharp : G.flat, Offset(X(x + i * 1.0), Y(y)), fs, ink);
+        p.glyphs.paint(canvas, cancel ? G.natural : fifths > 0 ? G.sharp : G.flat, Offset(X(x + i * 1.0), Y(y)), fs, ink);
       }
     }
     return fifths.abs() * 1.0 + 0.6;
@@ -247,7 +247,7 @@ class _SystemPainter {
     if (clefStaves.isNotEmpty) x += 2.4;
     if (m.fifths != prev.fifths) {
       // Cancel old accidentals with naturals if the new key has none.
-      x += m.fifths == 0 ? 0 : _keySig(m.fifths, x, m.start) + 0.6;
+      x += (m.fifths == 0 ? _keySig(prev.fifths, x, m.start, cancel: true) : _keySig(m.fifths, x, m.start)) + 0.6;
     }
     if (m.showTime) _timeSig(m, x);
   }

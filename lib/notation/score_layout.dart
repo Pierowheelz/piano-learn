@@ -32,8 +32,6 @@ class ScoreLayout {
     return 0;
   }
 
-  int lineForMeasure(int measure) => lines.indexWhere((l) => measure >= l.first && measure <= l.last);
-
   void _build() {
     final ms = score.measures;
     if (ms.isEmpty) return;
@@ -120,7 +118,7 @@ class ScoreLayout {
   /// Extra width at the start of a measure for clef/key/time changes.
   double _changeWidth(Measure prev, Measure m) =>
       (clefChangesAt(score, m).isNotEmpty ? 2.4 : 0) +
-      (m.fifths != prev.fifths ? _keyWidth(m.fifths) + 0.6 : 0) +
+      (m.fifths != prev.fifths ? _keyWidth(m.fifths == 0 ? prev.fifths : m.fifths) + 0.6 : 0) +
       (m.showTime ? 2.6 : 0);
 
   /// Staves whose clef changes at the start of [m] (not counting the first measure).

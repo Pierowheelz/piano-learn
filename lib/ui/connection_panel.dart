@@ -118,11 +118,13 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
   Widget _currentDevice(ThemeData theme) {
     final saved = midi.saved;
     if (saved == null) {
-      return const Card(
+      return Card(
         child: ListTile(
-          leading: Icon(Icons.piano_off),
-          title: Text('No keyboard set up'),
-          subtitle: Text('Turn your piano on and pick it below. It will be remembered and reconnect automatically.'),
+          leading: const Icon(Icons.piano_off),
+          title: const Text('No keyboard set up'),
+          subtitle: Text(midi.lastError ??
+              'Turn your piano on and pick it below. It will be remembered and reconnect automatically.'),
+          subtitleTextStyle: midi.lastError == null ? null : TextStyle(color: theme.colorScheme.error),
         ),
       );
     }

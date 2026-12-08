@@ -43,7 +43,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
         )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
       });
     } catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -275,7 +275,7 @@ class _Overlay extends StatelessWidget {
         }
         if (session.state != SessionState.finished) return const SizedBox.shrink();
         final s = session.stats;
-        final pct = s.total == 0 ? 0 : (s.hit / s.total * 100).round();
+        final pct = (session.accuracy * 100).round();
         return Center(
           child: Card(
             elevation: 6,

@@ -316,6 +316,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
       }
     }
 
+    sm.endings ??= activeEnding; // middle bars of a 3+ bar volta
     final expected = beats != null && beatType != null ? beats * ticksPerQuarter * 4 ~/ beatType : 0;
     sm.length = sm.implicit && maxPos > 0 ? maxPos : (maxPos > expected ? maxPos : expected);
     if (sm.length == 0) sm.length = ticksPerQuarter * 4;
@@ -550,7 +551,7 @@ void _linkTies(List<ScoreNote> notes) {
   for (final n in notes) {
     if (n.tieStop) {
       final from = open.remove(n.midi);
-      if (from != null && from.end <= n.onset + 1) n.tiedFrom = from;
+      if (from != null && (n.onset - from.end).abs() <= 10) n.tiedFrom = from;
     }
     if (n.tieStart) open[n.midi] = n;
   }

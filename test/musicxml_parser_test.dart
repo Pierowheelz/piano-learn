@@ -77,4 +77,19 @@ void main() {
     expect(load('assets/songs/twinkle.musicxml').difficulty,
         lessThan(load('assets/songs/fur_elise.musicxml').difficulty));
   });
+  test('a 3-bar first ending skips all its bars on the second pass', () {
+    String bar(int n, [String barlines = '']) =>
+        '<measure number="$n">$barlines<note><pitch><step>C</step><octave>4</octave></pitch>'
+        '<duration>4</duration><type>whole</type></note></measure>';
+    const fwd = '<barline location="left"><repeat direction="forward"/></barline>';
+    const e1 = '<barline location="left"><ending number="1" type="start"/></barline>';
+    const e1end = '<barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>';
+    const e2 = '<barline location="left"><ending number="2" type="start"/></barline>'
+        '<barline location="right"><ending number="2" type="stop"/></barline>';
+    final s = parseMusicXml('<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">'
+        '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+        '$fwd<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure>'
+        '${bar(2, e1)}${bar(3)}${bar(4, e1end)}${bar(5, e2)}</part></score-partwise>');
+    expect(s.measures.map((m) => m.number), ['1', '2', '3', '4', '1', '5']);
+  });
 }
