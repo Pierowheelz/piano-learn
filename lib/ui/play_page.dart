@@ -1,0 +1,297 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_services.dart';
+import '../library/song_library.dart';
+import '../notation/score_view.dart';
+import '../practice/practice_session.dart';
+import '../score/score.dart';
+import 'bar_map.dart';
+import 'connection_panel.dart';
+import 'free_play_page.dart' show computerKeyboardAsPiano;
+
+/// Loads a song, then shows the practice screen.
+class PlayPage extends StatefulWidget {
+  const PlayPage({super.key, required this.services, required this.song});
+  final AppServices services;
+  final SongEntry song;
+
+  @override
+  State<PlayPage> createState() => _PlayPageState();
+}
+
+class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
+  PracticeSession? _session;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final Score score = await widget.services.library.loadScore(widget.song);
+      if (!mounted) return;
+      setState(() {
+        _session = PracticeSession(
+          score: score,
+          keyboard: widget.services.keyboard,
+          metronome: widget.services.metronome,
+          vsync: this,
+        )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
+      });
+    } catch (e) {
+      setState(() => _error = e);
+    }
+  }
+
+  @override
+  void dispose() {
+    _session?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(widget.song.title),
+          if (widget.song.composer != null)
+            Text(widget.song.composer!, style: Theme.of(context).textTheme.bodySmall),
+        ]),
+        actions: [ConnectionChip(midi: widget.services.midi), const SizedBox(width: 16)],
+      ),
+      endDrawer: ConnectionPanel(midi: widget.services.midi),
+      body: _error != null
+          ? Center(child: Text('Could not open this song:\n$_error', textAlign: TextAlign.center))
+          : session == null
+              ? const Center(child: CircularProgressIndicator())
+              : _PracticeBody(session: session, services: widget.services),
+    );
+  }
+}
+
+class _PracticeBody extends StatelessWidget {
+  const _PracticeBody({required this.session, required this.services});
+  final PracticeSession session;
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = NoteColors(
+      ink: scheme.onSurface,
+      hit: dark ? Colors.greenAccent.shade400 : Colors.green.shade600,
+      missed: scheme.onSurface.withValues(alpha: 0.3),
+      wrong: Colors.red.shade600,
+      cursor: scheme.primary.withValues(alpha: 0.45),
+      loop: scheme.tertiary,
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): session.togglePlay,
+        const SingleActivator(LogicalKeyboardKey.home): session.restart,
+      },
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (_, e) => computerKeyboardAsPiano(services, e),
+        child: Column(children: [
+          _Toolbar(session: session),
+          const Divider(height: 1),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: Stack(fit: StackFit.expand, children: [
+                ScoreView(session: session, colors: colors),
+                _Overlay(session: session),
+              ]),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+            child: SizedBox(height: 36, child: BarMap(session: session)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Toolbar extends StatelessWidget {
+  const _Toolbar({required this.session});
+  final PracticeSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final s = session;
+        final stats = s.stats;
+        const gap = SizedBox(width: 12);
+        final bpm = (s.score.tempoAt(s.tick.value.floor().clamp(0, s.score.length)) * s.speed).round();
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(children: [
+            IconButton.filled(
+              iconSize: 30,
+              tooltip: s.running ? 'Pause (Space)' : 'Play (Space)',
+              icon: Icon(s.running ? Icons.pause : Icons.play_arrow),
+              onPressed: s.togglePlay,
+            ),
+            IconButton(tooltip: 'Back to start', icon: const Icon(Icons.replay), onPressed: s.restart),
+            gap,
+            SegmentedButton<PracticeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: PracticeMode.tempo, icon: Icon(Icons.speed), label: Text('Tempo')),
+                ButtonSegment(value: PracticeMode.wait, icon: Icon(Icons.hourglass_bottom), label: Text('Wait')),
+              ],
+              selected: {s.mode},
+              onSelectionChanged: (v) => s.setMode(v.first),
+            ),
+            gap,
+            _Menu<double>(
+              icon: Icons.slow_motion_video,
+              label: '${(s.speed * 100).round()}%',
+              tooltip: 'Speed',
+              value: s.speed,
+              items: {0.25: '25%', 0.5: '50%', 0.75: '75%', 0.9: '90%', 1.0: '100%'},
+              onSelected: s.setSpeed,
+            ),
+            if (s.score.staffCount == 2) ...[
+              gap,
+              _Menu<Hands>(
+                icon: Icons.back_hand_outlined,
+                label: switch (s.hands) { Hands.both => 'Both hands', Hands.left => 'Left hand', Hands.right => 'Right hand' },
+                tooltip: 'Hands',
+                value: s.hands,
+                items: const {Hands.both: 'Both hands', Hands.right: 'Right hand only', Hands.left: 'Left hand only'},
+                onSelected: s.setHands,
+              ),
+            ],
+            gap,
+            FilterChip(
+              avatar: const Icon(Icons.timer_outlined),
+              label: Text('$bpm bpm'),
+              tooltip: 'Metronome',
+              selected: s.metronomeOn,
+              onSelected: s.setMetronome,
+            ),
+            gap,
+            FilterChip(
+              avatar: const Icon(Icons.repeat),
+              label: Text(s.loopOn
+                  ? 'Bars ${s.score.measures[s.loopStart].number}–${s.score.measures[s.loopEnd].number}'
+                  : 'Loop'),
+              tooltip: 'Repeat a section (drag the handles on the bar strip)',
+              selected: s.loopOn,
+              onSelected: (on) => s.setLoop(on: on),
+            ),
+            const SizedBox(width: 24),
+            Text('✓ ${stats.hit}', style: TextStyle(fontSize: 18, color: Colors.green.shade500)),
+            gap,
+            Text('✗ ${stats.missed}', style: TextStyle(fontSize: 18, color: Theme.of(context).colorScheme.outline)),
+            gap,
+            Text('● ${stats.wrong}', style: TextStyle(fontSize: 18, color: Colors.red.shade400)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _Menu<T> extends StatelessWidget {
+  const _Menu({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.value,
+    required this.items,
+    required this.onSelected,
+  });
+  final IconData icon;
+  final String label, tooltip;
+  final T value;
+  final Map<T, String> items;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      menuChildren: [
+        for (final e in items.entries)
+          MenuItemButton(
+            leadingIcon: Icon(e.key == value ? Icons.check : null),
+            onPressed: () => onSelected(e.key),
+            child: Text(e.value),
+          ),
+      ],
+      builder: (context, controller, _) => Tooltip(
+        message: tooltip,
+        child: OutlinedButton.icon(
+          icon: Icon(icon),
+          label: Text('$label ▾'),
+          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Count-in numbers and the end-of-song result card.
+class _Overlay extends StatelessWidget {
+  const _Overlay({required this.session});
+  final PracticeSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) {
+        final theme = Theme.of(context);
+        if (session.state == SessionState.countIn && session.countInBeatsLeft > 0) {
+          return IgnorePointer(
+            child: Align(
+              alignment: const Alignment(0.9, -0.9),
+              child: Text('${session.countInBeatsLeft}',
+                  style: theme.textTheme.displayLarge?.copyWith(color: theme.colorScheme.primary)),
+            ),
+          );
+        }
+        if (session.state == SessionState.stopped && session.mode == PracticeMode.wait && session.tick.value == session.rangeStartTick) {
+          return IgnorePointer(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Text('Play the first note to start', style: theme.textTheme.titleMedium),
+            ),
+          );
+        }
+        if (session.state != SessionState.finished) return const SizedBox.shrink();
+        final s = session.stats;
+        final pct = s.total == 0 ? 0 : (s.hit / s.total * 100).round();
+        return Center(
+          child: Card(
+            elevation: 6,
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$pct%', style: theme.textTheme.displayMedium),
+                const SizedBox(height: 8),
+                Text('${s.hit} of ${s.total} notes correct · ${s.missed} missed · ${s.wrong} wrong'),
+                const SizedBox(height: 20),
+                FilledButton.icon(onPressed: session.restart, icon: const Icon(Icons.replay), label: const Text('Play again')),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

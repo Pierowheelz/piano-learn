@@ -1,0 +1,380 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../input/keyboard_state.dart';
+import '../notation/score_painter.dart' show WrongNote;
+import '../score/score.dart';
+import 'metronome.dart';
+
+enum PracticeMode { tempo, wait }
+
+enum NoteState { pending, hit, missed }
+
+enum SessionState { stopped, countIn, playing, finished }
+
+enum Hands { both, right, left }
+
+/// Drives a practice run: moves the playhead, matches key presses to score
+/// notes, tracks hits / misses / wrong notes, loops a section, and clicks the
+/// metronome.
+class PracticeSession extends ChangeNotifier {
+  PracticeSession({
+    required this.score,
+    required this.keyboard,
+    required this.metronome,
+    required TickerProvider vsync,
+  }) {
+    _ticker = vsync.createTicker(_onFrame);
+    _pressSub = keyboard.presses.listen(_onPress);
+    loopEnd = score.measures.length - 1;
+    _playable = score.notes.where((n) => n.playable).toList();
+  }
+
+  final Score score;
+  final KeyboardState keyboard;
+  final Metronome metronome;
+  late final Ticker _ticker;
+  late final StreamSubscription<int> _pressSub;
+  late final List<ScoreNote> _playable; // sorted by onset
+
+  /// Playhead position in ticks. Updated every frame; listen for the cursor.
+  final ValueNotifier<double> tick = ValueNotifier(0);
+
+  double speed = 1.0;
+  PracticeMode mode = PracticeMode.tempo;
+  Hands hands = Hands.both;
+  bool metronomeOn = false;
+  bool loopOn = false;
+  int loopStart = 0;
+  late int loopEnd;
+
+  SessionState state = SessionState.stopped;
+  final List<WrongNote> wrongNotes = [];
+  int version = 0; // bumps whenever note colours change
+  int countInBeatsLeft = 0;
+
+  /// Called when a run reaches the end (not when looping) with accuracy 0..1.
+  void Function(double accuracy)? onFinished;
+
+  final Map<int, NoteState> _states = {};
+  Duration? _lastFrame;
+  double _countInPos = 0, _countInLength = 0, _countInBeat = 0;
+  double _clickedUpTo = -1;
+  int _missIdx = 0; // tempo mode: next note to check for a miss
+  int _waitIdx = 0; // wait mode: first note of the group we're waiting for
+
+  static const _earlySeconds = 0.22, _lateSeconds = 0.28;
+
+  // --- Queries ------------------------------------------------------------
+
+  NoteState stateOf(ScoreNote n) => _states[n.tieRoot.id] ?? NoteState.pending;
+
+  bool counts(ScoreNote n) =>
+      score.staffCount == 1 ||
+      hands == Hands.both ||
+      (hands == Hands.right && n.staff == 0) ||
+      (hands == Hands.left && n.staff == 1);
+
+  int get rangeStartTick => loopOn ? score.measures[loopStart].start : 0;
+  int get rangeEndTick => loopOn ? score.measures[loopEnd].end : score.length;
+
+  bool get running => state == SessionState.playing || state == SessionState.countIn;
+
+  /// Whether the playhead is currently held at a note in wait mode.
+  bool get waiting => mode == PracticeMode.wait && state == SessionState.playing && _waitTarget() == tick.value;
+
+  ({int hit, int missed, int total, int wrong}) get stats {
+    var hit = 0, missed = 0, total = 0;
+    for (final n in _playable) {
+      if (n.onset < rangeStartTick || n.onset >= rangeEndTick || !counts(n)) continue;
+      total++;
+      switch (_states[n.id]) {
+        case NoteState.hit:
+          hit++;
+        case NoteState.missed:
+          missed++;
+        default:
+      }
+    }
+    return (hit: hit, missed: missed, total: total, wrong: wrongNotes.length);
+  }
+
+  double get _ticksPerSecond => score.tempoAt(math.max(0, tick.value.floor())) / 60 * ticksPerQuarter * speed;
+
+  // --- Controls -----------------------------------------------------------
+
+  void play() {
+    if (running) return;
+    if (state == SessionState.finished || tick.value >= rangeEndTick || tick.value < rangeStartTick) {
+      _resetFrom(rangeStartTick.toDouble());
+    }
+    unawaited(metronome.prepare());
+    _syncPointers();
+    if (mode == PracticeMode.tempo) {
+      _beginCountIn();
+    } else {
+      state = SessionState.playing;
+      _clickedUpTo = tick.value - 0.5;
+    }
+    _lastFrame = null;
+    if (!_ticker.isActive) _ticker.start();
+    notifyListeners();
+  }
+
+  void pause() {
+    if (!running) return;
+    state = SessionState.stopped;
+    _ticker.stop();
+    countInBeatsLeft = 0;
+    notifyListeners();
+  }
+
+  void togglePlay() => running ? pause() : play();
+
+  void restart() {
+    pause();
+    _resetFrom(rangeStartTick.toDouble());
+    state = SessionState.stopped;
+    notifyListeners();
+  }
+
+  void seekMeasure(int index) {
+    pause();
+    _resetFrom(score.measures[index].start.toDouble());
+    state = SessionState.stopped;
+    notifyListeners();
+  }
+
+  void setSpeed(double s) {
+    speed = s;
+    notifyListeners();
+  }
+
+  void setMode(PracticeMode m) {
+    pause();
+    mode = m;
+    notifyListeners();
+  }
+
+  void setHands(Hands h) {
+    hands = h;
+    version++;
+    notifyListeners();
+  }
+
+  void setMetronome(bool on) {
+    metronomeOn = on;
+    if (on) unawaited(metronome.prepare());
+    notifyListeners();
+  }
+
+  void setLoop({bool? on, int? start, int? end}) {
+    loopOn = on ?? loopOn;
+    loopStart = (start ?? loopStart).clamp(0, score.measures.length - 1);
+    loopEnd = (end ?? loopEnd).clamp(loopStart, score.measures.length - 1);
+    if (loopOn && !running && (tick.value < rangeStartTick || tick.value >= rangeEndTick)) {
+      _resetFrom(rangeStartTick.toDouble());
+    }
+    notifyListeners();
+  }
+
+  // --- Engine -------------------------------------------------------------
+
+  void _resetFrom(double t) {
+    tick.value = t;
+    _states.removeWhere((id, _) => score.notes[_indexOfId(id)].onset >= t);
+    wrongNotes.removeWhere((w) => w.tick >= t);
+    _syncPointers();
+    version++;
+  }
+
+  // Note ids are assigned in source order, then notes sorted; keep a lookup.
+  late final Map<int, int> _idToIndex = {for (var i = 0; i < score.notes.length; i++) score.notes[i].id: i};
+  int _indexOfId(int id) => _idToIndex[id]!;
+
+  void _syncPointers() {
+    final t = tick.value;
+    _missIdx = _playable.indexWhere((n) => n.onset >= t);
+    if (_missIdx < 0) _missIdx = _playable.length;
+    _waitIdx = _missIdx;
+    _advanceWait();
+  }
+
+  void _beginCountIn() {
+    final m = score.measures[score.measureAt(tick.value.floor())];
+    _countInBeat = m.beatTicks.toDouble();
+    final beats = math.max(2, (m.length / m.beatTicks).round());
+    _countInLength = _countInBeat * beats;
+    _countInPos = 0;
+    countInBeatsLeft = beats;
+    state = SessionState.countIn;
+    if (metronomeOn) metronome.click(accent: true);
+    _clickedUpTo = tick.value - 0.5;
+  }
+
+  void _onFrame(Duration elapsed) {
+    final last = _lastFrame;
+    _lastFrame = elapsed;
+    if (last == null) return;
+    final dt = math.min(0.1, (elapsed - last).inMicroseconds / 1e6);
+    final rate = _ticksPerSecond;
+
+    if (state == SessionState.countIn) {
+      final before = (_countInPos / _countInBeat).floor();
+      _countInPos += dt * rate;
+      final after = (_countInPos / _countInBeat).floor();
+      if (_countInPos >= _countInLength) {
+        state = SessionState.playing;
+        countInBeatsLeft = 0;
+        _clickBeats(tick.value); // downbeat
+        notifyListeners();
+      } else if (after != before) {
+        countInBeatsLeft = ((_countInLength - _countInPos) / _countInBeat).ceil();
+        if (metronomeOn) metronome.click();
+        notifyListeners();
+      }
+      return;
+    }
+    if (state != SessionState.playing) return;
+
+    var t = tick.value + dt * rate;
+    if (mode == PracticeMode.wait) {
+      final target = _waitTarget();
+      if (target != null && t >= target) t = target;
+    }
+    final end = rangeEndTick.toDouble();
+    if (t >= end) {
+      _clickBeats(end - 0.5);
+      if (mode == PracticeMode.tempo) _checkMisses(end + _lateSeconds * rate);
+      if (loopOn) {
+        _resetFrom(rangeStartTick.toDouble());
+        if (mode == PracticeMode.tempo) _beginCountIn();
+        notifyListeners();
+      } else {
+        tick.value = end;
+        _finish();
+      }
+      return;
+    }
+    _clickBeats(t);
+    tick.value = t;
+    if (mode == PracticeMode.tempo) _checkMisses(t);
+  }
+
+  void _clickBeats(double upTo) {
+    while (true) {
+      final next = _nextBeatAfter(_clickedUpTo);
+      if (next == null || next > upTo) return;
+      _clickedUpTo = next;
+      if (metronomeOn) metronome.click(accent: score.measures[score.measureAt(next.floor())].start == next);
+    }
+  }
+
+  double? _nextBeatAfter(double x) {
+    final mi = score.measureAt(math.max(0, x.floor()));
+    final m = score.measures[mi];
+    final k = ((x - m.start) / m.beatTicks).floor() + 1;
+    final b = m.start + k * m.beatTicks;
+    if (b < m.end) return b.toDouble();
+    return mi + 1 < score.measures.length ? score.measures[mi + 1].start.toDouble() : null;
+  }
+
+  void _checkMisses(double t) {
+    final late = _lateSeconds * _ticksPerSecond;
+    var changed = false;
+    while (_missIdx < _playable.length && _playable[_missIdx].onset < t - late) {
+      final n = _playable[_missIdx++];
+      if (counts(n) && _states[n.id] == null) {
+        _states[n.id] = NoteState.missed;
+        changed = true;
+      }
+    }
+    if (changed) {
+      version++;
+      notifyListeners();
+    }
+  }
+
+  /// Wait mode: onset of the next chord still needing presses.
+  double? _waitTarget() {
+    if (_waitIdx >= _playable.length) return null;
+    final onset = _playable[_waitIdx].onset;
+    return onset < rangeEndTick ? onset.toDouble() : null;
+  }
+
+  List<ScoreNote> _group(int from) {
+    if (from >= _playable.length) return const [];
+    final onset = _playable[from].onset;
+    return [for (var i = from; i < _playable.length && _playable[i].onset == onset; i++) _playable[i]];
+  }
+
+  void _advanceWait() {
+    while (_waitIdx < _playable.length) {
+      final g = _group(_waitIdx);
+      if (g.any((n) => counts(n) && _states[n.id] != NoteState.hit)) return;
+      _waitIdx += g.length;
+    }
+  }
+
+  void _onPress(int midi) {
+    if (state == SessionState.finished) return;
+    if (state == SessionState.stopped) {
+      // Wait mode starts as soon as you play the first expected note.
+      if (mode != PracticeMode.wait) return;
+      if (!_group(_waitIdx).any((n) => n.midi == midi && counts(n))) return;
+      play();
+    }
+    final rate = _ticksPerSecond;
+    final t = state == SessionState.countIn ? tick.value - (_countInLength - _countInPos) : tick.value;
+    final early = _earlySeconds * rate, late = _lateSeconds * rate;
+
+    ScoreNote? match;
+    if (mode == PracticeMode.wait) {
+      match = _group(_waitIdx).where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
+      if (match == null && _group(_waitIdx).any((n) => n.midi == midi && _states[n.id] == NoteState.hit)) {
+        return; // re-striking a note already played
+      }
+    }
+    if (match == null) {
+      var best = double.infinity;
+      for (var i = math.max(0, _missIdx - 8); i < _playable.length; i++) {
+        final n = _playable[i];
+        if (n.onset > t + early) break;
+        if (n.midi != midi || !counts(n) || _states[n.id] != null || n.onset < t - late) continue;
+        final d = (n.onset - t).abs();
+        if (d < best) {
+          best = d;
+          match = n;
+        }
+      }
+    }
+    if (match != null) {
+      _states[match.id] = NoteState.hit;
+      if (mode == PracticeMode.wait) _advanceWait();
+    } else if (t >= rangeStartTick && t < rangeEndTick) {
+      wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi));
+      if (wrongNotes.length > 300) wrongNotes.removeAt(0);
+    }
+    version++;
+    notifyListeners();
+  }
+
+  void _finish() {
+    state = SessionState.finished;
+    _ticker.stop();
+    final s = stats;
+    if (s.total > 0) onFinished?.call(s.hit / s.total);
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _pressSub.cancel();
+    tick.dispose();
+    super.dispose();
+  }
+}

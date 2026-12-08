@@ -8,10 +8,10 @@ import '../notation/pitch.dart';
 
 /// Compact status button for the app bar. Opens the connection panel.
 class ConnectionChip extends StatelessWidget {
-  const ConnectionChip({super.key, required this.midi, required this.onPressed});
+  const ConnectionChip({super.key, required this.midi, this.onPressed});
 
   final MidiConnection midi;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed; // defaults to opening the page's end drawer
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +29,7 @@ class ConnectionChip extends StatelessWidget {
         return ActionChip(
           avatar: Icon(Icons.piano, color: color),
           label: Text(label),
-          onPressed: onPressed,
+          onPressed: onPressed ?? () => Scaffold.of(context).openEndDrawer(),
         );
       },
     );
@@ -71,7 +71,7 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
   void _startRangeDetect() {
     _noteSub?.cancel();
     setState(() => _rangeStep = _RangeStep.waitLow);
-    _noteSub = midi.noteOns.listen((note) {
+    _noteSub = midi.keyboard.presses.listen((note) {
       if (_rangeStep == _RangeStep.waitLow) {
         setState(() {
           _detectedLow = note;

@@ -1,0 +1,80 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:piano_learn/score/musicxml_parser.dart';
+import 'package:piano_learn/score/score.dart';
+
+Score load(String path) => parseScoreBytes(File(path).readAsBytesSync(), fileName: path.split('/').last);
+
+void main() {
+  group('feature fixture', () {
+    final s = load('test/fixtures/features.musicxml');
+
+    test('metadata', () {
+      expect(s.title, 'Feature Test');
+      expect(s.composer, 'Test');
+      expect(s.staffCount, 2);
+      expect(s.keyName, 'B♭ major');
+      expect(s.tempos.single.bpm, 90);
+    });
+
+    test('repeat with 1st/2nd endings unrolls to 1 2 3 4 | 1 2 3 5', () {
+      expect(s.measures.map((m) => m.number), ['1', '2', '3', '4', '1', '2', '3', '5']);
+      expect(s.measures.map((m) => m.start), [for (var i = 0; i < 8; i++) i * 3 * ticksPerQuarter]);
+      expect(s.measures.first.showTime, isTrue);
+      expect(s.measures[1].showTime, isFalse);
+    });
+
+    test('tie across the barline links the continuation', () {
+      final d5 = s.notes.where((n) => n.pitch.toString() == 'D5' && n.measure == 1).first;
+      expect(d5.tieStop, isTrue);
+      expect(d5.tiedFrom, isNotNull);
+      expect(d5.playable, isFalse);
+      expect(d5.tiedFrom!.measure, 0);
+    });
+
+    test('accidentals computed against the key signature', () {
+      final m2 = s.notes.where((n) => n.measure == 1 && n.staff == 0).toList();
+      final eb = m2.firstWhere((n) => n.pitch.toString() == 'Eb5');
+      final en = m2.firstWhere((n) => n.pitch.toString() == 'E5');
+      expect(eb.accidental, isNull); // E♭ is in the key
+      expect(en.accidental, Accidental.natural);
+      final bb = s.notes.firstWhere((n) => n.pitch.toString() == 'Bb4');
+      expect(bb.accidental, isNull);
+    });
+
+    test('two voices get opposite stems', () {
+      final m3 = s.notes.where((n) => n.measure == 2 && n.staff == 0);
+      expect(m3.where((n) => n.voice == 1).every((n) => n.stem == StemDir.up), isTrue);
+      expect(m3.where((n) => n.voice == 2).every((n) => n.stem == StemDir.down), isTrue);
+    });
+
+    test('16ths are beamed, clef change applies in the 2nd ending', () {
+      final m4 = s.notes.where((n) => n.measure == 3 && n.staff == 0 && n.value == NoteValue.sixteenth).toList();
+      expect(m4.map((n) => n.beams.first), [BeamType.begin, BeamType.continued, BeamType.continued, BeamType.end]);
+      expect(s.clefAt(1, s.measures[7].start), Clef.treble);
+      expect(s.clefAt(1, s.measures[6].start), Clef.bass);
+    });
+  });
+
+  test('Für Elise: pickup, repeat back to bar 1, D♯ and natural', () {
+    final s = load('assets/songs/fur_elise.musicxml');
+    expect(s.measures.first.length, ticksPerQuarter ~/ 2); // two 16ths
+    expect(s.measures.map((m) => m.number).toList(),
+        ['0', '1', '2', '3', '4', '5', '6', '7', '8', '1', '2', '3', '4', '5', '6', '7', '9']);
+    expect(s.keyName, 'A minor');
+    final bar1 = s.notes.where((n) => n.measure == 1).toList();
+    expect(bar1.map((n) => n.accidental), [null, Accidental.sharp, null, null, Accidental.natural, null]);
+    expect(s.measures[1].beatTicks, ticksPerQuarter ~/ 2); // 3/8 clicks on eighths
+  });
+
+  test('all samples parse with sensible difficulty', () {
+    for (final f in ['twinkle', 'ode_to_joy', 'fur_elise']) {
+      final s = load('assets/songs/$f.musicxml');
+      expect(s.notes, isNotEmpty);
+      expect(s.difficulty, inInclusiveRange(1, 5));
+    }
+    expect(load('assets/songs/twinkle.musicxml').difficulty,
+        lessThan(load('assets/songs/fur_elise.musicxml').difficulty));
+  });
+}

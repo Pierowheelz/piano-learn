@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 /// Which piano keys are sounding right now.
@@ -9,6 +11,10 @@ class KeyboardState extends ChangeNotifier {
   final Map<int, int> _held = {}; // MIDI note -> velocity
   final Set<int> _sustained = {};
   bool _pedalDown = false;
+  final _presses = StreamController<int>.broadcast(sync: true);
+
+  /// Every key press (note number), from MIDI or the test keyboard.
+  Stream<int> get presses => _presses.stream;
 
   Map<int, int> get held => Map.unmodifiable(_held);
   Set<int> get sustained => Set.unmodifiable(_sustained);
@@ -21,6 +27,7 @@ class KeyboardState extends ChangeNotifier {
     if (velocity == 0) return noteOff(note); // running-status note-off
     _held[note] = velocity;
     _sustained.remove(note);
+    _presses.add(note);
     notifyListeners();
   }
 

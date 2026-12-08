@@ -38,13 +38,16 @@ lib/
 
 ## Milestones
 
-1. **MVP: keyboard to staff.** Flutter app; USB and BLE MIDI on Windows and Android; connection panel with device memory and auto-reconnect; range detection; a blank grand staff showing pressed keys as dots (chords; held keys solid; keys released under the sustain pedal shown hollow until the pedal lifts; pedal indicator).
-2. **Score display.** MusicXML/MXL import, render the score, a static cursor.
-3. **Play mode.** Sweep cursor, tempo 100/75/50%, wait mode, note scoring (green / grey / red dot), metronome.
-4. **Practice loop.** A draggable loop start at bar lines, repeating that section.
-5. **Library and search.** Local library; a public-domain index grouped by song/artist showing key and difficulty; MIDI import.
-6. **Extras.** Hands separately, progress and stats, fingering and note names.
+1. ✅ **MVP: keyboard to staff.** USB and Bluetooth MIDI, connection panel, device memory, auto-reconnect, range detection, live grand staff.
+2. ✅ **Score display.** MusicXML/MXL import (repeats and endings unrolled, ties, voices, computed accidentals, beams and stems). Single-line strip layout showing the current line plus the next lines, scrolling up line by line.
+3. ✅ **Play mode.** Sweep cursor, speed 25–100%, Tempo and Wait modes, green/grey scoring, red dots for wrong notes, count-in, metronome, left/right/both hands.
+4. ✅ **Practice loop.** Bar strip with draggable loop start and end handles; tap a bar to jump there.
+5. **Library and search.** ✅ Local library with bundled samples, import, key, difficulty and best score. ⬜ Public-domain index (PDMX/OpenScore) grouped by song/artist. ⬜ MIDI file import.
+6. **Extras.** ✅ Hands separately. ⬜ Progress history and stats. ⬜ Fingering and note names on noteheads (fingering is already parsed).
 7. **PDF import.** Audiveris on Windows (PDF → MusicXML), then import.
+
+### Known notation gaps
+Slurs, dynamics, tuplet brackets, grace notes (skipped, not scored), and spacing for mid-measure clef changes.
 
 ## Open questions (later)
 

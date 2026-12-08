@@ -59,7 +59,6 @@ class MidiConnection extends ChangeNotifier {
   final KeyboardState keyboard;
   final SharedPreferences _prefs;
   final MidiCommand _midi = MidiCommand();
-  final _noteOns = StreamController<int>.broadcast();
 
   List<MidiDevice> devices = const [];
   SavedDevice? saved;
@@ -78,9 +77,6 @@ class MidiConnection extends ChangeNotifier {
 
   final List<StreamSubscription<Object?>> _subs = [];
   Timer? _poll;
-
-  /// Fires the note number of every key press (used by range detection).
-  Stream<int> get noteOns => _noteOns.stream;
 
   LinkState get state {
     if (active?.connected ?? false) return LinkState.connected;
@@ -260,7 +256,6 @@ class MidiConnection extends ChangeNotifier {
     switch (e.message) {
       case NoteOnMessage(:final note, :final velocity):
         keyboard.noteOn(note, velocity);
-        if (velocity > 0) _noteOns.add(note);
       case NoteOffMessage(:final note):
         keyboard.noteOff(note);
       case CCMessage(controller: 64, :final value):
@@ -276,7 +271,6 @@ class MidiConnection extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
-    _noteOns.close();
     _midi.dispose();
     super.dispose();
   }
