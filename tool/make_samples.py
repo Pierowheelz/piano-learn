@@ -139,7 +139,7 @@ twinkle_b = [
     dict(rh='G4/4 G4/4 F4/4 F4/4', lh=f'{C}/2 {F}/2'),
     dict(rh='E4/4 E4/4 D4/2', lh=f'{C}/2 {G}/2'),
 ]
-song('assets/songs/twinkle.musicxml', 'Twinkle, Twinkle, Little Star', 'Traditional', 0, 4, 4, 96,
+song('assets/catalogue/public/twinkle.musicxml', 'Twinkle, Twinkle, Little Star', 'Traditional', 0, 4, 4, 96,
      twinkle_a + twinkle_b + twinkle_b + twinkle_a)
 
 ode = [
@@ -160,7 +160,7 @@ ode = [
     dict(rh='C4/4 C4/4 D4/4 E4/4', lh='C3/1'),
     dict(rh='D4/4. C4/8 C4/2', lh='G2/2 C3/2'),
 ]
-song('assets/songs/ode_to_joy.musicxml', 'Ode to Joy', 'Ludwig van Beethoven', 0, 4, 4, 100, ode)
+song('assets/catalogue/public/ode_to_joy.musicxml', 'Ode to Joy', 'Ludwig van Beethoven', 0, 4, 4, 100, ode)
 
 # Für Elise, opening section (with the repeat and 1st/2nd endings).
 LA = 'A2/16 E3/16 A3/16 r/8.'
@@ -177,7 +177,7 @@ elise = [
     dict(ending_start='1', ending_stop='1', repeat='backward', rh='A4/8 r/8 E5/16 D#5/16', lh=LA),
     dict(ending_start='2', ending_stop='2', ending_type='discontinue', rh='A4/4.', lh=LA),
 ]
-song('assets/songs/fur_elise.musicxml', 'Für Elise (opening)', 'Ludwig van Beethoven', 0, 3, 8, 70, elise, minor=True)
+song('assets/catalogue/public/fur_elise.musicxml', 'Für Elise (opening)', 'Ludwig van Beethoven', 0, 3, 8, 70, elise, minor=True)
 
 # Parser test fixture: 2 flats, 3/4, dotted rhythms, ties across the barline,
 # two voices, naturals, a repeat with endings and a bass-to-treble clef change.

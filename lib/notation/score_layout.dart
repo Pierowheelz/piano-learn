@@ -18,6 +18,7 @@ class ScoreLayout {
   static const double staffGap = 5.0; // between bottom of upper and top of lower staff
   static const double bottomMargin = 2.5;
   static const double headWidth = 1.18;
+  static const double leadIn = 10.0; // empty bar before the first measure for the count-in sweep
 
   double get systemHeight =>
       topMargin + 4 + (score.staffCount == 2 ? staffGap + 4 : 0) + bottomMargin;
@@ -70,6 +71,7 @@ class ScoreLayout {
       final ticks = onsets[i].toList()..sort();
       if (ticks.isEmpty || ticks.first > m.start) ticks.insert(0, m.start);
       var x = 1.2; // after the barline
+      if (i == 0 && score.pickupGap > 0) x += _spaceFor(score.pickupGap); // pickup drawn as a full bar
       final xs = <int, double>{};
       for (var j = 0; j < ticks.length; j++) {
         final t = ticks[j];
@@ -85,7 +87,7 @@ class ScoreLayout {
     var i = 0;
     while (i < ms.length) {
       final first = i;
-      final header = _headerWidth(ms[first], first == 0 || ms[first].showTime);
+      final header = _headerWidth(ms[first], first == 0 || ms[first].showTime) + (first == 0 ? leadIn : 0);
       final available = lineWidth - header;
       var used = 0.0;
       final members = <_MeasureSpacing>[];
@@ -175,6 +177,13 @@ class SystemLine {
       }
     }
     _anchors.add((measures.last.measure.end.toDouble(), width));
+    if (first == 0) {
+      final gap = score.pickupGap;
+      _anchors.insertAll(0, [
+        (-(score.measures.first.countInTicks + gap).toDouble(), headerWidth - ScoreLayout.leadIn),
+        if (gap > 0) (-gap.toDouble(), headerWidth), // empty start of a pickup bar
+      ]);
+    }
   }
 
   final int first, last; // measure indices

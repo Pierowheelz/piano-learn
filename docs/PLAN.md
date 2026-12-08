@@ -42,7 +42,7 @@ lib/
 2. ✅ **Score display.** MusicXML/MXL import (repeats and endings unrolled, ties, voices, computed accidentals, beams and stems). Single-line strip layout showing the current line plus the next lines, scrolling up line by line.
 3. ✅ **Play mode.** Sweep cursor, speed 25–100%, Tempo and Wait modes, green/grey scoring, red dots for wrong notes, count-in, metronome, left/right/both hands.
 4. ✅ **Practice loop.** Bar strip with draggable loop start and end handles; tap a bar to jump there.
-5. **Library and search.** ✅ Local library with bundled samples, import, key, difficulty and best score. ✅ Browser: accent-insensitive search, favourites, categories (folders), hide songs, filters (difficulty, progress, source), sort, play history, edit/remove imports. ⬜ Public-domain index (PDMX/OpenScore) grouped by song/artist. ⬜ MIDI file import.
+5. **Library and search.** ✅ Local library with bundled samples, import, key, difficulty and best score. ✅ Bundled catalogue: 100 public-domain/CC0 piano arrangements from PDMX (assets/catalogue/public, metadata in catalogue.json) plus personal church lead sheets converted from CCLI PDFs (tool/church.py; CCLI material, so the repo stays private), filtered by category. Rebuild indexes with `dart run tool/build_catalogue.dart <dirs>`. ✅ Browser: sidebar of categories (catalogue + your own), grid and list views with sortable columns, accent-insensitive search, favourites, hide songs, filters, play history, edit/remove imports. ⬜ MIDI file import.
 6. **Extras.** ✅ Hands separately. ⬜ Progress history and stats. ⬜ Fingering and note names on noteheads (fingering is already parsed).
 7. **PDF import.** Audiveris on Windows (PDF → MusicXML), then import.
 
@@ -51,4 +51,4 @@ Slurs, dynamics, tuplet brackets, grace notes (skipped, not scored), and spacing
 
 ## Open questions (later)
 
-- Hosting the PDMX index and files: bundle a curated subset, or download on demand?
+- Hosting the PDMX index and files: a curated subset is bundled (~1 MB); download on demand later if the catalogue grows.

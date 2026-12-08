@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_services.dart';
 import '../library/song_library.dart';
@@ -13,6 +14,11 @@ import 'free_play_page.dart';
 import 'play_page.dart';
 
 const _sortPref = 'library.sort';
+const _sortDescendingPref = 'library.sortDescending';
+const _listViewPref = 'library.listView';
+
+/// Below this width the sidebar turns into a row of chips.
+const _sidebarBreakpoint = 840.0;
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.services});
@@ -27,7 +33,9 @@ class _LibraryPageState extends State<LibraryPage> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   var _filter = const SongFilter();
-  var _sort = SongSort.difficulty;
+  late SongSort _sort;
+  late bool _descending;
+  late bool _listView;
   bool _importing = false;
 
   SongLibrary get library => widget.services.library;
@@ -35,10 +43,10 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((prefs) {
-      final saved = SongSort.values.asNameMap()[prefs.getString(_sortPref)];
-      if (saved != null && mounted) setState(() => _sort = saved);
-    });
+    final prefs = widget.services.prefs;
+    _sort = SongSort.values.asNameMap()[prefs.getString(_sortPref)] ?? SongSort.title;
+    _descending = prefs.getBool(_sortDescendingPref) ?? _sort.descendingFirst;
+    _listView = prefs.getBool(_listViewPref) ?? true;
     // First run: open the keyboard panel straight away.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.services.midi.saved == null) _scaffoldKey.currentState?.openEndDrawer();
@@ -54,14 +62,25 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _setFilter(SongFilter f) => setState(() => _filter = f);
 
+  /// Picking the current sort again flips its direction.
   void _setSort(SongSort s) {
-    setState(() => _sort = s);
-    SharedPreferences.getInstance().then((p) => p.setString(_sortPref, s.name));
+    setState(() {
+      _descending = s == _sort ? !_descending : s.descendingFirst;
+      _sort = s;
+    });
+    widget.services.prefs
+      ..setString(_sortPref, s.name)
+      ..setBool(_sortDescendingPref, _descending);
   }
 
-  void _clearAll() {
+  void _setListView(bool list) {
+    setState(() => _listView = list);
+    widget.services.prefs.setBool(_listViewPref, list);
+  }
+
+  void _clearSearchAndFilters() {
     _search.clear();
-    _setFilter(const SongFilter());
+    _setFilter(_filter.cleared());
   }
 
   void _toast(String message, {SnackBarAction? action}) {
@@ -124,8 +143,8 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _newCategory() async {
     final name = await _askName(title: 'New category', action: 'Create');
-    if (name == null) return;
-    if (mounted) _setFilter(_filter.withCategory(library.addCategory(name)));
+    if (name == null || !mounted) return;
+    _setFilter(_filter.inScope(SongScope.category, library.addCategory(name)));
   }
 
   Future<void> _renameCategory(String category) async {
@@ -135,7 +154,7 @@ class _LibraryPageState extends State<LibraryPage> {
       if (mounted) _toast('There is already a category called "$name"');
       return;
     }
-    if (mounted) _setFilter(_filter.withCategory(name));
+    if (mounted) _setFilter(_filter.inScope(SongScope.category, name));
   }
 
   Future<void> _deleteCategory(String category) async {
@@ -146,7 +165,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
     if (!ok) return;
     await library.deleteCategory(category);
-    if (mounted) _setFilter(_filter.withCategory(null));
+    if (mounted) _setFilter(_filter.inScope(SongScope.all));
   }
 
   Future<bool> _confirm({required String title, required String message, required String action}) async {
@@ -170,16 +189,59 @@ class _LibraryPageState extends State<LibraryPage> {
         builder: (_) => _NameDialog(title: title, action: action, initial: initial),
       );
 
+  /// The ⋮ menu shared by cards and list rows.
+  Widget _songMenu(SongEntry s) => PopupMenuButton<void>(
+    tooltip: 'More',
+    itemBuilder: (_) => [
+      PopupMenuItem(onTap: () => _editCategories(s), child: const Text('Categories…')),
+      PopupMenuItem(onTap: () => _toggleHidden(s), child: Text(s.hidden ? 'Unhide' : 'Hide')),
+      if (!s.bundled) ...[
+        PopupMenuItem(onTap: () => _edit(s), child: const Text('Edit details')),
+        PopupMenuItem(onTap: () => _remove(s), child: const Text('Remove')),
+      ],
+    ],
+  );
+
+  /// Everything the sidebar (or the chip row on narrow screens) offers.
+  ({List<_ScopeItem> library, List<_ScopeItem> catalogue, List<_ScopeItem> mine}) _scopes() {
+    final f = _filter;
+    _ScopeItem item(String label, IconData icon, SongScope scope, [String? category]) {
+      final target = f.inScope(scope, category);
+      return _ScopeItem(
+        label: label,
+        icon: icon,
+        count: library.songs.where(target.inScopeOf).length,
+        selected: f.scope == scope && f.category == category,
+        onTap: () => _setFilter(target),
+      );
+    }
+
+    final imports = item('My imports', Icons.upload_file_outlined, SongScope.imports);
+    final hidden = item('Hidden', Icons.visibility_off_outlined, SongScope.hidden);
+    return (
+      library: [
+        item('All songs', Icons.library_music_outlined, SongScope.all),
+        if (imports.count > 0 || imports.selected) imports,
+        if (hidden.count > 0 || hidden.selected) hidden,
+      ],
+      catalogue: [
+        for (final c in library.catalogueCategories) item(c, Icons.label_outline, SongScope.category, c),
+      ],
+      mine: [for (final c in library.categories) item(c, Icons.folder_outlined, SongScope.category, c)],
+    );
+  }
+
+  String get _scopeLabel => switch (_filter.scope) {
+    SongScope.all => 'All songs',
+    SongScope.imports => 'My imports',
+    SongScope.hidden => 'Hidden',
+    SongScope.category => _filter.category!,
+  };
+
   @override
   Widget build(BuildContext context) {
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
-          _searchFocus.requestFocus();
-          final field = _searchFocus.context;
-          if (field != null) Scrollable.ensureVisible(field); // already focused: still bring it back on screen
-        },
-      },
+      bindings: {const SingleActivator(LogicalKeyboardKey.keyF, control: true): _searchFocus.requestFocus},
       child: Focus(
         autofocus: true,
         child: Scaffold(
@@ -193,7 +255,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 onPressed: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => FreePlayPage(services: widget.services))),
               ),
-              const SizedBox(width: 8),
+              ThemeToggle(widget.services),
               ConnectionChip(midi: widget.services.midi),
               const SizedBox(width: 16),
             ],
@@ -210,44 +272,24 @@ class _LibraryPageState extends State<LibraryPage> {
             listenable: library,
             builder: (context, _) {
               if (!library.loaded) return const Center(child: CircularProgressIndicator());
-              final songs = browseSongs(library.songs, _filter, _sort);
-              return CustomScrollView(slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                  sliver: SliverToBoxAdapter(child: _searchAndFilters()),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(24, 4, 12, 4),
-                  sliver: SliverToBoxAdapter(child: _resultBar(songs.length)),
-                ),
-                if (songs.isEmpty)
-                  SliverFillRemaining(hasScrollBody: false, child: _emptyState())
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
-                    sliver: SliverGrid.builder(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 380,
-                        mainAxisExtent: 184,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                      ),
-                      itemCount: songs.length,
-                      itemBuilder: (context, i) {
-                        final s = songs[i];
-                        return _SongCard(
-                          song: s,
-                          onOpen: () => _open(s),
-                          onFavourite: () => library.toggleFavourite(s),
-                          onCategories: () => _editCategories(s),
-                          onToggleHidden: () => _toggleHidden(s),
-                          onEdit: s.bundled ? null : () => _edit(s),
-                          onRemove: s.bundled ? null : () => _remove(s),
-                        );
-                      },
+              final songs = browseSongs(library.songs, _filter, _sort, descending: _descending);
+              final scopes = _scopes();
+              return LayoutBuilder(builder: (context, constraints) {
+                if (constraints.maxWidth < _sidebarBreakpoint) return _main(songs, scopes, narrow: true);
+                return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SizedBox(
+                    width: 248,
+                    child: _Sidebar(
+                      library: scopes.library,
+                      catalogue: scopes.catalogue,
+                      mine: scopes.mine,
+                      onNewCategory: _newCategory,
                     ),
                   ),
-              ]);
+                  const VerticalDivider(width: 1),
+                  Expanded(child: _main(songs, scopes, narrow: false)),
+                ]);
+              });
             },
           ),
         ),
@@ -255,162 +297,234 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _searchAndFilters() {
+  Widget _main(
+    List<SongEntry> songs,
+    ({List<_ScopeItem> library, List<_ScopeItem> catalogue, List<_ScopeItem> mine}) scopes, {
+    required bool narrow,
+  }) {
     final f = _filter;
-    final hiddenCount = library.songs.where((s) => s.hidden).length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      TextField(
-        controller: _search,
-        focusNode: _searchFocus,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search),
-          hintText: 'Search by title, composer or key',
-          border: const OutlineInputBorder(),
-          suffixIcon: f.query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    _search.clear();
-                    _setFilter(f.copyWith(query: ''));
-                  },
-                ),
-        ),
-        onChanged: (v) => _setFilter(f.copyWith(query: v)),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _search,
+              focusNode: _searchFocus,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Search title, composer, key or category',
+                border: const OutlineInputBorder(),
+                suffixIcon: f.query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _search.clear();
+                          _setFilter(_filter.copyWith(query: ''));
+                        },
+                      ),
+              ),
+              onChanged: (v) => _setFilter(_filter.copyWith(query: v)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: true, icon: Icon(Icons.view_list), tooltip: 'List'),
+              ButtonSegment(value: false, icon: Icon(Icons.grid_view), tooltip: 'Cards'),
+            ],
+            selected: {_listView},
+            onSelectionChanged: (v) => _setListView(v.first),
+          ),
+        ]),
       ),
-      const SizedBox(height: 12),
-      // Categories, like folders.
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        ChoiceChip(
-          avatar: const Icon(Icons.library_music_outlined, size: 18),
-          label: const Text('All songs'),
-          showCheckmark: false,
-          selected: f.category == null,
-          onSelected: (_) => _setFilter(f.withCategory(null)),
-        ),
-        for (final c in library.categories)
-          ChoiceChip(
-            avatar: Icon(f.category == c ? Icons.folder_open : Icons.folder_outlined, size: 18),
-            label: Text(c),
-            showCheckmark: false,
-            selected: f.category == c,
-            onSelected: (_) => _setFilter(f.withCategory(c)),
+      if (narrow)
+        SizedBox(
+          height: 40,
+          // Let a mouse drag the row too (narrow desktop windows).
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+            child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 24), children: [
+              for (final s in [...scopes.library, ...scopes.catalogue, ...scopes.mine])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    avatar: Icon(s.icon, size: 18),
+                    label: Text('${s.label}  ${s.count}'),
+                    showCheckmark: false,
+                    selected: s.selected,
+                    onSelected: (_) => s.onTap(),
+                  ),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.create_new_folder_outlined, size: 18),
+                label: const Text('New category'),
+                onPressed: _newCategory,
+              ),
+            ]),
           ),
-        ActionChip(
-          avatar: const Icon(Icons.create_new_folder_outlined, size: 18),
-          label: const Text('New category'),
-          onPressed: _newCategory,
         ),
-      ]),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        FilterChip(
-          avatar: Icon(f.favouritesOnly ? Icons.favorite : Icons.favorite_border, size: 18),
-          label: const Text('Favourites'),
-          showCheckmark: false,
-          selected: f.favouritesOnly,
-          onSelected: (v) => _setFilter(f.copyWith(favouritesOnly: v)),
-        ),
-        for (var d = 1; d <= 5; d++)
+      Padding(
+        padding: EdgeInsets.fromLTRB(24, narrow ? 8 : 0, 24, 0),
+        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           FilterChip(
-            tooltip: 'Difficulty $d',
-            label: Text('$d ★'),
+            avatar: Icon(f.favouritesOnly ? Icons.favorite : Icons.favorite_border, size: 18),
+            label: const Text('Favourites'),
             showCheckmark: false,
-            selected: f.difficulties.contains(d),
-            onSelected: (_) => _setFilter(f.toggleDifficulty(d)),
+            selected: f.favouritesOnly,
+            onSelected: (v) => _setFilter(_filter.copyWith(favouritesOnly: v)),
           ),
-        _MenuChip<SongProgress>(
-          icon: Icons.trending_up,
-          value: f.progress,
-          options: SongProgress.values,
-          labelOf: (p) => p.label,
-          active: f.progress != SongProgress.any,
-          onChanged: (p) => _setFilter(f.copyWith(progress: p)),
-        ),
-        _MenuChip<SongSource>(
-          icon: Icons.source_outlined,
-          value: f.source,
-          options: SongSource.values,
-          labelOf: (s) => s.label,
-          active: f.source != SongSource.all,
-          onChanged: (s) => _setFilter(f.copyWith(source: s)),
-        ),
-        if (hiddenCount > 0 || f.hiddenOnly)
-          FilterChip(
-            avatar: const Icon(Icons.visibility_off_outlined, size: 18),
-            label: Text('Hidden ($hiddenCount)'),
-            showCheckmark: false,
-            selected: f.hiddenOnly,
-            onSelected: (v) => _setFilter(f.copyWith(hiddenOnly: v)),
+          _difficultyChip(),
+          _MenuChip<SongProgress>(
+            icon: Icons.trending_up,
+            value: f.progress,
+            options: SongProgress.values,
+            labelOf: (p) => p.label,
+            active: f.progress != SongProgress.any,
+            onChanged: (p) => _setFilter(_filter.copyWith(progress: p)),
           ),
-        if (f.hasFilters)
-          ActionChip(
-            avatar: const Icon(Icons.filter_alt_off, size: 18),
-            label: const Text('Clear filters'),
-            onPressed: () => _setFilter(f.cleared()),
-          ),
-      ]),
+          if (f.hasFilters)
+            ActionChip(
+              avatar: const Icon(Icons.filter_alt_off, size: 18),
+              label: const Text('Clear filters'),
+              onPressed: () => _setFilter(SongFilter(query: f.query, scope: f.scope, category: f.category)),
+            ),
+        ]),
+      ),
+      Padding(padding: const EdgeInsets.fromLTRB(24, 4, 12, 4), child: _resultBar(songs.length)),
+      Expanded(
+        child: songs.isEmpty
+            ? _emptyState()
+            : _listView
+                ? _SongTable(
+                    songs: songs,
+                    sort: _sort,
+                    descending: _descending,
+                    onSort: _setSort,
+                    onOpen: _open,
+                    onFavourite: library.toggleFavourite,
+                    menuFor: _songMenu,
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 96),
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 380,
+                      mainAxisExtent: 184,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                    ),
+                    itemCount: songs.length,
+                    itemBuilder: (context, i) {
+                      final s = songs[i];
+                      return _SongCard(
+                        song: s,
+                        onOpen: () => _open(s),
+                        onFavourite: () => library.toggleFavourite(s),
+                        menu: _songMenu(s),
+                      );
+                    },
+                  ),
+      ),
     ]);
+  }
+
+  Widget _difficultyChip() {
+    final selected = _filter.difficulties.toList()..sort();
+    return MenuAnchor(
+      menuChildren: [
+        for (var d = 1; d <= 5; d++)
+          CheckboxMenuButton(
+            value: _filter.difficulties.contains(d),
+            closeOnActivate: false,
+            onChanged: (_) => _setFilter(_filter.toggleDifficulty(d)),
+            child: Text('★' * d + '☆' * (5 - d)),
+          ),
+      ],
+      builder: (context, controller, _) => FilterChip(
+        avatar: const Icon(Icons.star_outline, size: 18),
+        label: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(selected.isEmpty ? 'Difficulty' : 'Difficulty ${selected.join(', ')}'),
+          const Icon(Icons.arrow_drop_down, size: 18),
+        ]),
+        showCheckmark: false,
+        selected: selected.isNotEmpty,
+        onSelected: (_) => controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
   }
 
   Widget _resultBar(int count) {
     final theme = Theme.of(context);
     final category = _filter.category;
-    return Row(children: [
-      Flexible(
-        child: Text(
-          '$count ${count == 1 ? 'song' : 'songs'}${category == null ? '' : ' in $category'}',
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+    final mine = category != null && library.categories.contains(category);
+    return SizedBox(
+      height: 40,
+      child: Row(children: [
+        Flexible(
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: _scopeLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
+              TextSpan(text: '  ·  $count ${count == 1 ? 'song' : 'songs'}'),
+            ]),
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
         ),
-      ),
-      if (category != null)
-        PopupMenuButton<void>(
-          tooltip: 'Category options',
-          iconSize: 20,
-          itemBuilder: (_) => [
-            PopupMenuItem(onTap: () => _renameCategory(category), child: const Text('Rename category')),
-            PopupMenuItem(onTap: () => _deleteCategory(category), child: const Text('Delete category')),
-          ],
-        ),
-      const Spacer(),
-      MenuAnchor(
-        menuChildren: [
-          for (final s in SongSort.values)
-            MenuItemButton(
-              leadingIcon: Icon(s == _sort ? Icons.check : null),
-              onPressed: () => _setSort(s),
-              child: Text(s.label),
+        if (mine)
+          PopupMenuButton<void>(
+            tooltip: 'Category options',
+            iconSize: 20,
+            itemBuilder: (_) => [
+              PopupMenuItem(onTap: () => _renameCategory(category), child: const Text('Rename category')),
+              PopupMenuItem(onTap: () => _deleteCategory(category), child: const Text('Delete category')),
+            ],
+          ),
+        const Spacer(),
+        // In the list, the column headers sort.
+        if (!_listView)
+          MenuAnchor(
+            menuChildren: [
+              for (final s in SongSort.values)
+                MenuItemButton(
+                  leadingIcon: Icon(s == _sort ? (_descending ? Icons.arrow_downward : Icons.arrow_upward) : null),
+                  onPressed: () => _setSort(s),
+                  child: Text(s.label),
+                ),
+            ],
+            builder: (context, controller, _) => TextButton.icon(
+              icon: Icon(_descending ? Icons.arrow_downward : Icons.arrow_upward),
+              label: Text(_sort.label),
+              onPressed: () => controller.isOpen ? controller.close() : controller.open(),
             ),
-        ],
-        builder: (context, controller, _) => TextButton.icon(
-          icon: const Icon(Icons.sort),
-          label: Text(_sort.label),
-          onPressed: () => controller.isOpen ? controller.close() : controller.open(),
-        ),
-      ),
-    ]);
+          ),
+      ]),
+    );
   }
 
   Widget _emptyState() {
     final theme = Theme.of(context);
     final f = _filter;
-    final visible = library.songs.where((s) => s.hidden == f.hiddenOnly); // the hidden view, or everything else
+    final inScope = library.songs.where(f.inScopeOf);
+    final canClear = f.query.isNotEmpty || f.hasFilters;
     final (icon, message) = switch (f) {
-      SongFilter(hiddenOnly: true) when !library.songs.any((s) => s.hidden) => (
-          Icons.visibility_outlined,
-          'No hidden songs.',
-        ),
-      SongFilter(favouritesOnly: true) when !visible.any((s) => s.favourite) => (
-          Icons.favorite_border,
-          'No favourites yet. Tap the heart on a song to add it.',
-        ),
-      SongFilter(:final category?) when !visible.any((s) => s.categories.contains(category)) => (
-          Icons.folder_open,
-          'Nothing in "$category" yet. Use a song\'s ⋮ menu › Categories to add it.',
-        ),
+      SongFilter(scope: SongScope.hidden) when inScope.isEmpty => (Icons.visibility_outlined, 'No hidden songs.'),
+      SongFilter(scope: SongScope.imports) when inScope.isEmpty => (
+        Icons.upload_file_outlined,
+        'No imported songs yet. Use Import MusicXML to add your own.',
+      ),
+      SongFilter(scope: SongScope.category, :final category) when inScope.isEmpty => (
+        Icons.folder_open,
+        'Nothing in "$category" yet. Use a song\'s ⋮ menu › Categories to add it.',
+      ),
+      SongFilter(favouritesOnly: true) when !inScope.any((s) => s.favourite) => (
+        Icons.favorite_border,
+        'No favourites here yet. Tap the heart on a song to add it.',
+      ),
       SongFilter(query: '') => (Icons.filter_alt_off, 'No songs match these filters'),
       _ => (Icons.search_off, 'No songs match your search'),
     };
@@ -421,11 +535,214 @@ class _LibraryPageState extends State<LibraryPage> {
           Icon(icon, size: 48, color: theme.colorScheme.outline),
           const SizedBox(height: 12),
           Text(message, style: theme.textTheme.bodyLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: _clearAll, child: const Text('Show all songs')),
+          if (canClear) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: _clearSearchAndFilters, child: const Text('Clear search and filters')),
+          ],
         ]),
       ),
     );
+  }
+}
+
+/// One entry in the sidebar: a part of the library and how many songs it has.
+class _ScopeItem {
+  const _ScopeItem({
+    required this.label,
+    required this.icon,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.library, required this.catalogue, required this.mine, required this.onNewCategory});
+  final List<_ScopeItem> library;
+  final List<_ScopeItem> catalogue;
+  final List<_ScopeItem> mine;
+  final VoidCallback onNewCategory;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget header(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      child: Text(text, style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+    );
+    Widget tile(_ScopeItem s) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
+        shape: const StadiumBorder(),
+        selected: s.selected,
+        selectedTileColor: theme.colorScheme.secondaryContainer,
+        selectedColor: theme.colorScheme.onSecondaryContainer,
+        leading: Icon(s.icon, size: 20),
+        title: Text(s.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: Text('${s.count}', style: theme.textTheme.labelMedium),
+        onTap: s.onTap,
+      ),
+    );
+    return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+      header('Library'),
+      ...library.map(tile),
+      if (catalogue.isNotEmpty) ...[header('Catalogue'), ...catalogue.map(tile)],
+      header('My categories'),
+      ...mine.map(tile),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: const Text('New category'),
+            onPressed: onNewCategory,
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// A list column: which sort its header applies, its width, and the narrowest screen that shows it.
+typedef _Column = ({SongSort sort, String label, int flex, double width, double minWidth});
+
+const List<_Column> _columns = [
+  (sort: SongSort.title, label: 'Title', flex: 5, width: 0, minWidth: 0),
+  (sort: SongSort.composer, label: 'Composer', flex: 3, width: 0, minWidth: 460),
+  (sort: SongSort.category, label: 'Category', flex: 2, width: 0, minWidth: 980),
+  (sort: SongSort.key, label: 'Key', flex: 0, width: 112, minWidth: 740),
+  (sort: SongSort.difficulty, label: 'Difficulty', flex: 0, width: 104, minWidth: 560),
+  (sort: SongSort.length, label: 'Bars', flex: 0, width: 64, minWidth: 1080),
+  (sort: SongSort.best, label: 'Best', flex: 0, width: 72, minWidth: 640),
+  (sort: SongSort.lastPlayed, label: 'Last played', flex: 0, width: 116, minWidth: 860),
+];
+
+/// The list view: one row per song, with sortable column headers. Less important columns drop off
+/// as the space narrows.
+class _SongTable extends StatelessWidget {
+  const _SongTable({
+    required this.songs,
+    required this.sort,
+    required this.descending,
+    required this.onSort,
+    required this.onOpen,
+    required this.onFavourite,
+    required this.menuFor,
+  });
+
+  final List<SongEntry> songs;
+  final SongSort sort;
+  final bool descending;
+  final ValueChanged<SongSort> onSort;
+  final ValueChanged<SongEntry> onOpen;
+  final ValueChanged<SongEntry> onFavourite;
+  final Widget Function(SongEntry) menuFor;
+
+  static Widget _cell(_Column c, Widget child) {
+    final padded = Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: child);
+    return c.flex > 0 ? Expanded(flex: c.flex, child: padded) : SizedBox(width: c.width, child: padded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    return LayoutBuilder(builder: (context, constraints) {
+      final cols = _columns.where((c) => constraints.maxWidth >= c.minWidth).toList();
+
+      Widget content(_Column c, SongEntry s) {
+        Widget text(String v, [TextStyle? style]) => Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+        final best = s.best;
+        return switch (c.sort) {
+          SongSort.title => text(s.title, theme.textTheme.bodyLarge),
+          SongSort.composer => text(s.composer ?? '—', muted),
+          SongSort.category => text(s.categoryLabel, muted),
+          SongSort.key => text(s.keyName),
+          SongSort.difficulty => Tooltip(
+            message: 'Difficulty ${s.difficulty} of 5',
+            child: text('★' * s.difficulty + '☆' * (5 - s.difficulty), TextStyle(color: scheme.tertiary)),
+          ),
+          SongSort.length => text('${s.measures}'),
+          SongSort.best => best == null
+              ? text('—', muted)
+              : text('${(best * 100).round()}%', TextStyle(color: best >= masteredAccuracy ? Colors.green : null)),
+          SongSort.lastPlayed => text(s.lastPlayed == null ? '—' : _ago(s.lastPlayed!), muted),
+          SongSort.added => const SizedBox(),
+        };
+      }
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          color: scheme.surfaceContainer,
+          child: Row(children: [
+            const SizedBox(width: 48),
+            for (final c in cols)
+              _cell(
+                c,
+                InkWell(
+                  onTap: () => onSort(c.sort),
+                  child: Row(children: [
+                    Flexible(
+                      child: Text(c.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                              color: c.sort == sort ? scheme.primary : scheme.onSurfaceVariant)),
+                    ),
+                    if (c.sort == sort)
+                      Icon(descending ? Icons.arrow_downward : Icons.arrow_upward, size: 16, color: scheme.primary),
+                  ]),
+                ),
+              ),
+            const SizedBox(width: 48),
+          ]),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.only(bottom: 96),
+            itemExtent: 52,
+            itemCount: songs.length,
+            itemBuilder: (context, i) {
+              final s = songs[i];
+              return InkWell(
+                onTap: () => onOpen(s),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(children: [
+                      SizedBox(
+                        width: 48,
+                        child: IconButton(
+                          iconSize: 20,
+                          tooltip: s.favourite ? 'Remove from favourites' : 'Add to favourites',
+                          icon: Icon(s.favourite ? Icons.favorite : Icons.favorite_border),
+                          color: s.favourite ? Colors.pink : scheme.onSurfaceVariant,
+                          onPressed: () => onFavourite(s),
+                        ),
+                      ),
+                      for (final c in cols) _cell(c, content(c, s)),
+                      SizedBox(width: 48, child: menuFor(s)),
+                    ]),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ]);
+    });
   }
 }
 
@@ -473,22 +790,11 @@ class _MenuChip<T> extends StatelessWidget {
 }
 
 class _SongCard extends StatelessWidget {
-  const _SongCard({
-    required this.song,
-    required this.onOpen,
-    required this.onFavourite,
-    required this.onCategories,
-    required this.onToggleHidden,
-    this.onEdit,
-    this.onRemove,
-  });
+  const _SongCard({required this.song, required this.onOpen, required this.onFavourite, required this.menu});
   final SongEntry song;
   final VoidCallback onOpen;
   final VoidCallback onFavourite;
-  final VoidCallback onCategories;
-  final VoidCallback onToggleHidden;
-  final VoidCallback? onEdit;
-  final VoidCallback? onRemove;
+  final Widget menu;
 
   @override
   Widget build(BuildContext context) {
@@ -519,15 +825,7 @@ class _SongCard extends StatelessWidget {
                 color: song.favourite ? Colors.pink : theme.colorScheme.onSurfaceVariant,
                 onPressed: onFavourite,
               ),
-              PopupMenuButton<void>(
-                tooltip: 'More',
-                itemBuilder: (_) => [
-                  PopupMenuItem(onTap: onCategories, child: const Text('Categories…')),
-                  PopupMenuItem(onTap: onToggleHidden, child: Text(song.hidden ? 'Unhide' : 'Hide')),
-                  if (onEdit != null) PopupMenuItem(onTap: onEdit, child: const Text('Edit details')),
-                  if (onRemove != null) PopupMenuItem(onTap: onRemove, child: const Text('Remove')),
-                ],
-              ),
+              menu,
             ]),
             const Spacer(),
             Padding(
@@ -587,7 +885,7 @@ String _ago(DateTime t) {
   return '${days ~/ 30} months ago';
 }
 
-/// Tick the categories a song belongs to, or create new ones.
+/// Tick the categories a song belongs to, or create new ones. Catalogue songs stay in their own sections.
 class _CategoriesDialog extends StatefulWidget {
   const _CategoriesDialog({required this.library, required this.song});
   final SongLibrary library;
@@ -617,28 +915,26 @@ class _CategoriesDialogState extends State<_CategoriesDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final categories = widget.library.categories;
+    final fixed = widget.song.builtInCategories;
+    final categories = [...widget.library.catalogueCategories, ...widget.library.categories];
     return AlertDialog(
       title: Text('Categories for "${widget.song.title}"'),
       content: SizedBox(
         width: 400,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (categories.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('No categories yet. Create one below.'),
-            )
-          else
-            Flexible(
-              child: ListView(shrinkWrap: true, children: [
-                for (final c in categories)
-                  CheckboxListTile(
-                    title: Text(c),
-                    value: _selected.contains(c),
-                    onChanged: (v) => setState(() => v == true ? _selected.add(c) : _selected.remove(c)),
-                  ),
-              ]),
-            ),
+          Flexible(
+            child: ListView(shrinkWrap: true, children: [
+              for (final c in categories)
+                CheckboxListTile(
+                  title: Text(c),
+                  subtitle: fixed.contains(c) ? const Text('From the catalogue') : null,
+                  value: fixed.contains(c) || _selected.contains(c),
+                  onChanged: fixed.contains(c)
+                      ? null
+                      : (v) => setState(() => v == true ? _selected.add(c) : _selected.remove(c)),
+                ),
+            ]),
+          ),
           Row(children: [
             Expanded(
               child: TextField(

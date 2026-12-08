@@ -396,6 +396,12 @@ List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>
       continue;
     }
     order.add(i);
+    if (cur.endings == null && pass > 1 && i > 0 && m[i - 1].endings != null && !_insideRepeat(m, i)) {
+      // Left the last volta section: later repeats start here. (A "1st time
+      // only" bar inside a repeat is followed by more of the same repeat.)
+      repeatStart = i;
+      pass = 1;
+    }
     if (cur.backward) {
       final t = taken[i] ?? 0;
       if (t < cur.times - 1) {
@@ -407,14 +413,24 @@ List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>
       }
       taken.remove(i);
       repeatStart = i + 1;
-    } else if (cur.endings == null && pass > 1 && i > 0 && m[i - 1].endings != null) {
-      // Left the volta section: later repeats start here.
-      repeatStart = i;
-      pass = 1;
     }
     i++;
   }
   return order;
+}
+
+/// Whether the ending bars just before [i] are a "1st time only" style
+/// ending inside a repeat (no backward repeat of their own, and the repeat's
+/// backward barline is still ahead), so leaving them doesn't end the repeat.
+bool _insideRepeat(List<({bool forward, bool backward, int times, List<int>? endings})> m, int i) {
+  for (var j = i - 1; j >= 0 && m[j].endings != null; j--) {
+    if (m[j].backward) return false;
+  }
+  for (var j = i; j < m.length; j++) {
+    if (m[j].backward) return true;
+    if (m[j].forward && j > i) return false;
+  }
+  return false;
 }
 
 Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staffCount,

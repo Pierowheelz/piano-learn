@@ -75,7 +75,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
               );
             },
           ),
-          const SizedBox(width: 8),
+          ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
           const SizedBox(width: 16),
         ],
@@ -156,8 +156,16 @@ class _Toolbar extends StatelessWidget {
           child: Row(children: [
             IconButton.filled(
               iconSize: 30,
-              tooltip: s.running ? 'Pause (Space)' : 'Play (Space)',
-              icon: Icon(s.running ? Icons.pause : Icons.play_arrow),
+              tooltip: s.running
+                  ? 'Pause (Space)'
+                  : s.state == SessionState.armed
+                      ? 'Count in (Space)'
+                      : 'Play (Space)',
+              icon: Icon(s.running
+                  ? Icons.pause
+                  : s.state == SessionState.armed
+                      ? Icons.timer_outlined
+                      : Icons.play_arrow),
               onPressed: s.togglePlay,
             ),
             IconButton(tooltip: 'Back to start', icon: const Icon(Icons.replay), onPressed: s.restart),
@@ -280,11 +288,13 @@ class _Overlay extends StatelessWidget {
             ),
           );
         }
-        if (session.state == SessionState.stopped && session.mode == PracticeMode.wait && session.tick.value == session.rangeStartTick) {
+        final armed = session.state == SessionState.armed;
+        if (armed || (session.state == SessionState.stopped && session.mode == PracticeMode.wait && session.tick.value == session.rangeStartTick)) {
           return IgnorePointer(
             child: Align(
               alignment: Alignment.bottomCenter,
-              child: Text('Play the first note to start', style: theme.textTheme.titleMedium),
+              child: Text(armed ? 'Play the first note to start, or tap again to count in' : 'Play the first note to start',
+                  style: theme.textTheme.titleMedium),
             ),
           );
         }

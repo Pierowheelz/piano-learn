@@ -13,7 +13,8 @@ enum PracticeMode { tempo, wait }
 
 enum NoteState { pending, hit, missed }
 
-enum SessionState { stopped, countIn, playing, finished }
+/// [armed]: tempo mode waiting for the first note (tap play again to count in).
+enum SessionState { stopped, armed, countIn, playing, finished }
 
 enum Hands { both, right, left }
 
@@ -61,7 +62,7 @@ class PracticeSession extends ChangeNotifier {
 
   final Map<int, NoteState> _states = {};
   Duration? _lastFrame;
-  double _countInPos = 0, _countInLength = 0, _countInBeat = 0;
+  double _countInPos = 0, _countInLength = 0, _countInBeat = 0, _countInTarget = 0, _countInBar = 0;
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
@@ -105,7 +106,12 @@ class PracticeSession extends ChangeNotifier {
     return s.total == 0 ? 0 : s.hit / (s.total + s.wrong);
   }
 
-  double get _ticksPerSecond => score.tempoAt(math.max(0, tick.value.floor())) / 60 * ticksPerQuarter * speed;
+  // Count-in runs at the tempo of the start position, not of the bar it sweeps.
+  double get _ticksPerSecond =>
+      score.tempoAt(math.max(0, (state == SessionState.countIn ? _countInTarget : tick.value).floor())) /
+      60 *
+      ticksPerQuarter *
+      speed;
 
   // --- Controls -----------------------------------------------------------
 
@@ -115,6 +121,13 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
+    if (mode == PracticeMode.tempo && state != SessionState.armed) {
+      // First tap: start on the first note you play. Second tap: count in.
+      state = SessionState.armed;
+      _syncWait();
+      notifyListeners();
+      return;
+    }
     if (mode == PracticeMode.tempo) {
       _beginCountIn();
     } else {
@@ -127,7 +140,9 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void pause() {
+    if (state == SessionState.armed) state = SessionState.stopped;
     if (!running) return;
+    if (state == SessionState.countIn) tick.value = _countInTarget;
     state = SessionState.stopped;
     _ticker.stop();
     countInBeatsLeft = 0;
@@ -218,13 +233,17 @@ class PracticeSession extends ChangeNotifier {
   void _beginCountIn() {
     final m = score.measures[score.measureAt(tick.value.floor())];
     _countInBeat = m.beatTicks.toDouble();
-    final beats = math.max(2, (m.length / m.beatTicks).round());
-    _countInLength = _countInBeat * beats;
+    _countInBar = m.countInTicks.toDouble();
+    // A pickup bar is drawn full width: count a bar, then its empty beats.
+    _countInLength = _countInBar + (m.index == 0 && tick.value == 0 ? score.pickupGap : 0);
     _countInPos = 0;
-    countInBeatsLeft = beats;
+    countInBeatsLeft = (_countInBar / _countInBeat).round();
     state = SessionState.countIn;
     if (metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
+    // The cursor sweeps the bar before the start (or the empty lead-in bar).
+    _countInTarget = tick.value;
+    tick.value = _countInTarget - _countInLength;
   }
 
   void _onFrame(Duration elapsed) {
@@ -238,14 +257,15 @@ class PracticeSession extends ChangeNotifier {
       final before = (_countInPos / _countInBeat).floor();
       _countInPos += dt * rate;
       final after = (_countInPos / _countInBeat).floor();
+      tick.value = _countInTarget - _countInLength + math.min(_countInPos, _countInLength);
       if (_countInPos >= _countInLength) {
         state = SessionState.playing;
         countInBeatsLeft = 0;
         _clickBeats(tick.value); // downbeat
         notifyListeners();
       } else if (after != before) {
-        countInBeatsLeft = ((_countInLength - _countInPos) / _countInBeat).ceil();
-        if (metronomeOn) metronome.click();
+        countInBeatsLeft = math.max(0, ((_countInBar - _countInPos) / _countInBeat).ceil());
+        if (metronomeOn) metronome.click(accent: after * _countInBeat == _countInBar);
         notifyListeners();
       }
       return;
@@ -281,15 +301,16 @@ class PracticeSession extends ChangeNotifier {
       final next = _nextBeatAfter(_clickedUpTo);
       if (next == null || next > upTo) return;
       _clickedUpTo = next;
-      if (metronomeOn) metronome.click(accent: score.measures[score.measureAt(next.floor())].start == next);
+      if (metronomeOn) metronome.click(accent: score.barOrigin(score.measureAt(next.floor())) == next);
     }
   }
 
   double? _nextBeatAfter(double x) {
     final mi = score.measureAt(math.max(0, x.floor()));
     final m = score.measures[mi];
-    final k = ((x - m.start) / m.beatTicks).floor() + 1;
-    final b = m.start + k * m.beatTicks;
+    final origin = score.barOrigin(mi); // pickup beats line up with the next bar
+    final k = ((x - origin) / m.beatTicks).floor() + 1;
+    final b = origin + k * m.beatTicks;
     if (b < m.end) return b.toDouble();
     return mi + 1 < score.measures.length ? score.measures[mi + 1].start.toDouble() : null;
   }
@@ -336,6 +357,17 @@ class PracticeSession extends ChangeNotifier {
 
   void _onPress(int midi) {
     if (state == SessionState.finished) return;
+    if (state == SessionState.armed) {
+      // Tempo mode starts right at the first expected note.
+      final g = _waitGroup;
+      if (!g.any((n) => n.midi == midi && counts(n) && _states[n.id] == null)) return;
+      tick.value = g.first.onset.toDouble();
+      _clickedUpTo = tick.value - 0.5;
+      state = SessionState.playing;
+      _clickBeats(tick.value); // click with the note, not a frame later
+      _lastFrame = null;
+      if (!_ticker.isActive) _ticker.start();
+    }
     if (state == SessionState.stopped) {
       // Wait mode starts as soon as you play the first expected note.
       if (mode != PracticeMode.wait) return;
@@ -344,7 +376,7 @@ class PracticeSession extends ChangeNotifier {
       play();
     }
     final rate = _ticksPerSecond;
-    final t = state == SessionState.countIn ? tick.value - (_countInLength - _countInPos) : tick.value;
+    final t = tick.value;
     final early = _earlySeconds * rate, late = _lateSeconds * rate;
 
     ScoreNote? match;

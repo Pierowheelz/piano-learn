@@ -8,7 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import '../score/musicxml_parser.dart';
 import '../score/score.dart';
 
-/// One song in the local library (bundled sample or imported file).
+/// One song in the local library (bundled catalogue song or imported file).
 class SongEntry {
   SongEntry({
     required this.id,
@@ -20,6 +20,7 @@ class SongEntry {
     required this.path,
     required this.bundled,
     required this.added,
+    this.builtInCategories = const [],
     this.best,
     this.favourite = false,
     this.plays = 0,
@@ -37,21 +38,30 @@ class SongEntry {
   final String path; // asset key (bundled) or file path (imported)
   final bool bundled;
   final DateTime added;
+  final List<String> builtInCategories; // catalogue sections; empty for imports
   double? best; // best accuracy 0..1
   bool favourite;
   int plays; // times opened for practice
   DateTime? lastPlayed;
   bool hidden; // left out of the browser unless viewing hidden songs
-  Set<String> categories;
+  Set<String> categories; // the user's own categories
+
+  /// Catalogue sections plus the user's own categories.
+  Iterable<String> get allCategories => {...builtInCategories, ...categories};
+
+  /// [allCategories] A–Z, as the list shows and sorts them.
+  String get categoryLabel => (allCategories.toList()..sort()).join(', ');
 
   /// Carries the user's own data (favourite, history, scores) over to a refreshed entry.
-  SongEntry keepUserState(SongEntry old) => this
-    ..best = old.best
-    ..favourite = old.favourite
-    ..plays = old.plays
-    ..lastPlayed = old.lastPlayed
-    ..hidden = old.hidden
-    ..categories = old.categories;
+  SongEntry keepUserState(SongEntry? old) => old == null
+      ? this
+      : (this
+        ..best = old.best
+        ..favourite = old.favourite
+        ..plays = old.plays
+        ..lastPlayed = old.lastPlayed
+        ..hidden = old.hidden
+        ..categories = old.categories);
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -63,12 +73,13 @@ class SongEntry {
         'path': path,
         'bundled': bundled,
         'added': added.toIso8601String(),
+        'categories': builtInCategories,
         'best': best,
         'favourite': favourite,
         'plays': plays,
         'lastPlayed': lastPlayed?.toIso8601String(),
         'hidden': hidden,
-        'categories': categories.toList(),
+        'userCategories': categories.toList(),
       };
 
   static SongEntry fromJson(Map<String, dynamic> j) => SongEntry(
@@ -81,15 +92,16 @@ class SongEntry {
         path: j['path'] as String,
         bundled: j['bundled'] as bool,
         added: DateTime.parse(j['added'] as String),
+        builtInCategories: [...?(j['categories'] as List?)?.cast<String>()],
         best: (j['best'] as num?)?.toDouble(),
         favourite: j['favourite'] as bool? ?? false,
         plays: j['plays'] as int? ?? 0,
         lastPlayed: DateTime.tryParse(j['lastPlayed'] as String? ?? ''),
         hidden: j['hidden'] as bool? ?? false,
-        categories: {...?(j['categories'] as List?)?.cast<String>()},
+        categories: {...?(j['userCategories'] as List?)?.cast<String>()},
       );
 
-  static SongEntry fromScore(String id, Score s, String path, {required bool bundled, DateTime? added}) => SongEntry(
+  static SongEntry fromScore(String id, Score s, String path, {required bool bundled}) => SongEntry(
         id: id,
         title: s.title,
         composer: s.composer,
@@ -98,16 +110,15 @@ class SongEntry {
         measures: s.measures.length,
         path: path,
         bundled: bundled,
-        added: added ?? DateTime.now(),
+        added: DateTime.now(),
       );
 }
 
 class SongLibrary extends ChangeNotifier {
-  static const _samples = [
-    'assets/songs/twinkle.musicxml',
-    'assets/songs/ode_to_joy.musicxml',
-    'assets/songs/fur_elise.musicxml',
-  ];
+  /// Bundled catalogue folders; each has an index.json written by
+  /// tool/build_catalogue.dart. The church folder is git-ignored and may be empty.
+  static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church'];
+  static const _catalogueOrder = ['Church', 'Hymns', 'Christmas', 'Classical', 'Folk', 'Kids'];
 
   List<SongEntry> songs = [];
   List<String> categories = []; // user-made, sorted A–Z
@@ -116,12 +127,21 @@ class SongLibrary extends ChangeNotifier {
 
   File get _index => File('${_dir.path}/library.json');
 
+  /// Catalogue sections present in the library, in display order.
+  List<String> get catalogueCategories {
+    final present = {for (final s in songs) ...s.builtInCategories};
+    return [
+      ..._catalogueOrder.where(present.contains),
+      ...(present.difference(_catalogueOrder.toSet()).toList()..sort()),
+    ];
+  }
+
   Future<void> load() async {
     _dir = Directory('${(await getApplicationSupportDirectory()).path}/library');
     await _dir.create(recursive: true);
     if (await _index.exists()) {
       try {
-        // Old indexes are a bare list of songs.
+        // Older indexes are a bare list of songs.
         final data = jsonDecode(await _index.readAsString());
         final list = (data is List ? data : data['songs']) as List;
         songs = list.map((e) => SongEntry.fromJson(e as Map<String, dynamic>)).toList();
@@ -130,23 +150,31 @@ class SongLibrary extends ChangeNotifier {
         debugPrint('Library index unreadable, rebuilding: $e');
       }
     }
-    // Make sure every bundled sample is present (and refreshed if regenerated).
-    for (final asset in _samples) {
-      final id = 'sample:${asset.split('/').last}';
+    // Replace bundled entries with the current catalogue, keeping the user's data for each song.
+    final old = {for (final s in songs) s.id: s};
+    final bundled = <SongEntry>[];
+    for (final dir in _catalogues) {
       try {
-        final score = parseScoreBytes((await rootBundle.load(asset)).buffer.asUint8List(), fileName: asset);
-        final i = songs.indexWhere((s) => s.id == id);
-        final added = i < 0 ? DateTime.now() : songs[i].added;
-        final fresh = SongEntry.fromScore(id, score, asset, bundled: true, added: added);
-        if (i < 0) {
-          songs.add(fresh);
-        } else {
-          songs[i] = fresh.keepUserState(songs[i]);
+        final list = jsonDecode(await rootBundle.loadString('$dir/index.json')) as List;
+        for (final e in list.cast<Map<String, dynamic>>()) {
+          bundled.add(SongEntry(
+            id: e['id'] as String,
+            title: e['title'] as String,
+            composer: e['composer'] as String?,
+            keyName: e['keyName'] as String,
+            difficulty: e['difficulty'] as int,
+            measures: e['measures'] as int,
+            path: '$dir/${e['file']}',
+            bundled: true,
+            added: DateTime(2026),
+            builtInCategories: [...(e['categories'] as List).cast<String>()],
+          ).keepUserState(old[e['id']]));
         }
       } catch (e) {
-        debugPrint('Sample $asset failed to load: $e');
+        debugPrint('Catalogue $dir not loaded: $e');
       }
     }
+    songs = [...bundled, ...songs.where((s) => !s.bundled)];
     loaded = true;
     await _save();
     notifyListeners();
@@ -192,13 +220,17 @@ class SongLibrary extends ChangeNotifier {
 
   Future<void> remove(SongEntry e) async {
     songs.remove(e);
+    notifyListeners();
+    try {
+      await _save();
+    } catch (_) {
+      return; // logged by the save queue; keep the file so the old index still opens it
+    }
     if (!e.bundled) {
       try {
         await File(e.path).delete();
       } catch (_) {}
     }
-    await _save();
-    notifyListeners();
   }
 
   Future<void> recordResult(SongEntry e, double accuracy) async {
@@ -236,6 +268,7 @@ class SongLibrary extends ChangeNotifier {
   }
 
   /// Adds a category (saved in the background), or returns the existing one with the same name ignoring case.
+  /// A catalogue section's name gives that section, so songs can be added to it too.
   String addCategory(String name) {
     final existing = _findCategory(name);
     if (existing != null) return existing;
@@ -269,7 +302,7 @@ class SongLibrary extends ChangeNotifier {
 
   String? _findCategory(String name) {
     final key = name.trim().toLowerCase();
-    for (final c in categories) {
+    for (final c in [...catalogueCategories, ...categories]) {
       if (c.toLowerCase() == key) return c;
     }
     return null;
