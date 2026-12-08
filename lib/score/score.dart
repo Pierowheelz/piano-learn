@@ -222,11 +222,11 @@ class Measure {
     return (beatType >= 8 && beats % 3 == 0 && beats > 3) ? unit * 3 : unit;
   }
 
+  /// One full bar of this time signature (a pickup bar is shorter than this).
+  int get fullBarTicks => beats * ticksPerQuarter * 4 ~/ beatType;
+
   /// Count-in length: one full bar of this time signature, at least two clicks.
-  int get countInTicks {
-    final bar = beats * ticksPerQuarter * 4 ~/ beatType;
-    return bar > beatTicks ? bar : 2 * beatTicks;
-  }
+  int get countInTicks => fullBarTicks > beatTicks ? fullBarTicks : 2 * beatTicks;
 }
 
 class ClefChange {
@@ -265,6 +265,16 @@ class Score {
   final bool minor;
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
+
+  /// Empty beats before a pickup: the missing start of a short first bar.
+  int get pickupGap {
+    if (measures.isEmpty) return 0;
+    final gap = measures.first.fullBarTicks - measures.first.length;
+    return gap > 0 ? gap : 0;
+  }
+
+  /// Tick where bar [index]'s beat grid starts (before 0 for a pickup bar).
+  int barOrigin(int index) => measures[index].start - (index == 0 ? pickupGap : 0);
 
   Clef clefAt(int staff, int tick) {
     Clef clef = staff == 0 ? Clef.treble : Clef.bass;

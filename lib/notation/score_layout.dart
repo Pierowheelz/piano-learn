@@ -71,6 +71,7 @@ class ScoreLayout {
       final ticks = onsets[i].toList()..sort();
       if (ticks.isEmpty || ticks.first > m.start) ticks.insert(0, m.start);
       var x = 1.2; // after the barline
+      if (i == 0 && score.pickupGap > 0) x += _spaceFor(score.pickupGap); // pickup drawn as a full bar
       final xs = <int, double>{};
       for (var j = 0; j < ticks.length; j++) {
         final t = ticks[j];
@@ -177,7 +178,11 @@ class SystemLine {
     }
     _anchors.add((measures.last.measure.end.toDouble(), width));
     if (first == 0) {
-      _anchors.insert(0, (-score.measures.first.countInTicks.toDouble(), headerWidth - ScoreLayout.leadIn));
+      final gap = score.pickupGap;
+      _anchors.insertAll(0, [
+        (-(score.measures.first.countInTicks + gap).toDouble(), headerWidth - ScoreLayout.leadIn),
+        if (gap > 0) (-gap.toDouble(), headerWidth), // empty start of a pickup bar
+      ]);
     }
   }
 

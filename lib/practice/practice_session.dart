@@ -62,7 +62,7 @@ class PracticeSession extends ChangeNotifier {
 
   final Map<int, NoteState> _states = {};
   Duration? _lastFrame;
-  double _countInPos = 0, _countInLength = 0, _countInBeat = 0, _countInTarget = 0;
+  double _countInPos = 0, _countInLength = 0, _countInBeat = 0, _countInTarget = 0, _countInBar = 0;
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
@@ -233,9 +233,11 @@ class PracticeSession extends ChangeNotifier {
   void _beginCountIn() {
     final m = score.measures[score.measureAt(tick.value.floor())];
     _countInBeat = m.beatTicks.toDouble();
-    _countInLength = m.countInTicks.toDouble();
+    _countInBar = m.countInTicks.toDouble();
+    // A pickup bar is drawn full width: count a bar, then its empty beats.
+    _countInLength = _countInBar + (m.index == 0 && tick.value == 0 ? score.pickupGap : 0);
     _countInPos = 0;
-    countInBeatsLeft = (_countInLength / _countInBeat).round();
+    countInBeatsLeft = (_countInBar / _countInBeat).round();
     state = SessionState.countIn;
     if (metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
@@ -262,8 +264,8 @@ class PracticeSession extends ChangeNotifier {
         _clickBeats(tick.value); // downbeat
         notifyListeners();
       } else if (after != before) {
-        countInBeatsLeft = ((_countInLength - _countInPos) / _countInBeat).ceil();
-        if (metronomeOn) metronome.click();
+        countInBeatsLeft = math.max(0, ((_countInBar - _countInPos) / _countInBeat).ceil());
+        if (metronomeOn) metronome.click(accent: after * _countInBeat == _countInBar);
         notifyListeners();
       }
       return;
@@ -299,15 +301,16 @@ class PracticeSession extends ChangeNotifier {
       final next = _nextBeatAfter(_clickedUpTo);
       if (next == null || next > upTo) return;
       _clickedUpTo = next;
-      if (metronomeOn) metronome.click(accent: score.measures[score.measureAt(next.floor())].start == next);
+      if (metronomeOn) metronome.click(accent: score.barOrigin(score.measureAt(next.floor())) == next);
     }
   }
 
   double? _nextBeatAfter(double x) {
     final mi = score.measureAt(math.max(0, x.floor()));
     final m = score.measures[mi];
-    final k = ((x - m.start) / m.beatTicks).floor() + 1;
-    final b = m.start + k * m.beatTicks;
+    final origin = score.barOrigin(mi); // pickup beats line up with the next bar
+    final k = ((x - origin) / m.beatTicks).floor() + 1;
+    final b = origin + k * m.beatTicks;
     if (b < m.end) return b.toDouble();
     return mi + 1 < score.measures.length ? score.measures[mi + 1].start.toDouble() : null;
   }
