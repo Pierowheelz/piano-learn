@@ -32,7 +32,7 @@ lib/
 
 **MIDI:** `flutter_midi_command` handles USB (Android MidiManager / Windows WinMM). Its `flutter_midi_command_ble` add-on does Bluetooth MIDI directly over `universal_ble` on both Android and Windows. The app scans, connects (and pairs if the piano requires it) by itself, so there's no OS Settings step. The remembered device is matched by Bluetooth address (or by name for USB), and it reconnects whenever it reappears. The scan runs while the panel is open, or while waiting for a remembered Bluetooth keyboard.
 
-**Notation renderer:** a custom `CustomPainter` using Bravura glyphs. That's trivial for the MVP staff. For full scores we choose later between (a) our own simplified engraving, which gives full control over colouring and the cursor, and (b) Verovio in a WebView. Leaning towards (a).
+**Notation renderer:** our own engraving: `ScoreLayout` (spacing, line breaks, tick → x) plus `ScorePainter` (Bravura glyphs). Every note can be coloured per practice state, and the cursor is a separate layer.
 
 **Connection UX:** a slide-out panel (not a Settings page) opened from a status chip in the top bar. It shows the remembered device and its state, and offers scan / connect / forget plus the keyboard range (press the lowest and highest keys, or pick a 88/76/61 preset). The app reconnects automatically on launch and whenever the piano comes back into range.
 
@@ -52,4 +52,3 @@ Slurs, dynamics, tuplet brackets, grace notes (skipped, not scored), and spacing
 ## Open questions (later)
 
 - Hosting the PDMX index and files: bundle a curated subset, or download on demand?
-- Engraving approach for milestone 2 (see above).
