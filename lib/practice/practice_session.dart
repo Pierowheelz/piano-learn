@@ -356,10 +356,21 @@ class PracticeSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSpeed(double s) {
+  /// Whether the speed was typed in as a tempo rather than picked from the presets.
+  bool customSpeed = false;
+
+  void setSpeed(double s, {bool custom = false}) {
     speed = s;
+    customSpeed = custom;
     notifyListeners();
   }
+
+  /// The tempo at the playhead, in bpm, with the speed applied.
+  int get currentBpm => (score.tempoAt(tick.value.floor().clamp(0, score.length)) * speed).round();
+
+  /// Sets the speed so the playhead plays at [bpm].
+  void setBpm(int bpm) =>
+      setSpeed((bpm / score.tempoAt(tick.value.floor().clamp(0, score.length))).clamp(0.1, 2.0), custom: true);
 
   void setMode(PracticeMode m) {
     pause();

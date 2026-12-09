@@ -145,7 +145,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
       if (previous != null) {
         session
           ..setMode(previous.mode)
-          ..setSpeed(previous.speed)
+          ..setSpeed(previous.speed, custom: previous.customSpeed)
           ..setHands(previous.hands)
           ..setMetronome(previous.metronomeOn);
         _recorder?.dispose(); // before its session: saves a run that's still going
@@ -368,7 +368,7 @@ class _Toolbar extends StatelessWidget {
         final s = session;
         final stats = s.stats;
         const gap = SizedBox(width: 12);
-        final bpm = (s.score.tempoAt(s.tick.value.floor().clamp(0, s.score.length)) * s.speed).round();
+        final bpm = s.currentBpm;
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -408,10 +408,18 @@ class _Toolbar extends StatelessWidget {
               icon: Icons.slow_motion_video,
               label: '${(s.speed * 100).round()}%',
               tooltip: 'Speed',
-              value: s.speed,
-              items: {0.25: '25%', 0.5: '50%', 0.75: '75%', 0.9: '90%', 1.0: '100%'},
-              onSelected: s.setSpeed,
+              value: s.customSpeed ? _customSpeed : s.speed,
+              items: {0.25: '25%', 0.5: '50%', 0.75: '75%', 0.9: '90%', 1.0: '100%', _customSpeed: 'Custom…'},
+              onSelected: (v) => v == _customSpeed ? s.setSpeed(s.speed, custom: true) : s.setSpeed(v),
             ),
+            if (s.customSpeed) ...[
+              const SizedBox(width: 8),
+              // Follows the playhead, so it keeps up with tempo changes while playing.
+              ValueListenableBuilder(
+                valueListenable: s.tick,
+                builder: (_, _, _) => _BpmField(bpm: s.currentBpm, onSubmitted: s.setBpm),
+              ),
+            ],
             if (s.score.staffCount == 2) ...[
               gap,
               _Menu<Hands>(
@@ -484,6 +492,84 @@ class _Toolbar extends StatelessWidget {
           ]),
         );
       },
+    );
+  }
+}
+
+/// The speed menu's "Custom…" item (not a real speed).
+const _customSpeed = -1.0;
+
+/// A typed-in tempo in bpm. Follows the playhead's tempo until you edit it;
+/// Enter or tapping away applies it.
+class _BpmField extends StatefulWidget {
+  const _BpmField({required this.bpm, required this.onSubmitted});
+  final int bpm;
+  final ValueChanged<int> onSubmitted;
+
+  @override
+  State<_BpmField> createState() => _BpmFieldState();
+}
+
+class _BpmFieldState extends State<_BpmField> {
+  late final _controller = TextEditingController(text: '${widget.bpm}');
+  final _focus = FocusNode();
+  bool _edited = false; // only a number you typed is applied, not one the tempo moved past
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _submit();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_BpmField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && _controller.text != '${widget.bpm}') _controller.text = '${widget.bpm}';
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final v = int.tryParse(_controller.text);
+    if (_edited && v != null && v > 0) {
+      widget.onSubmitted(v);
+    } else {
+      _controller.text = '${widget.bpm}';
+    }
+    _edited = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Keys typed here are for the box, not the piano / Space shortcuts above it.
+    // Editing keys (Backspace, arrows) still need the text shortcuts, so they sit inside.
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, _) => KeyEventResult.skipRemainingHandlers,
+      child: SizedBox(
+        width: 96,
+        child: DefaultTextEditingShortcuts(
+          child: TextField(
+            controller: _controller,
+            focusNode: _focus,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
+            onChanged: (_) => _edited = true,
+            decoration: const InputDecoration(isDense: true, suffixText: 'bpm', border: OutlineInputBorder()),
+            // Not onSubmitted: Enter's default unfocus would run first and lose the page's focus.
+            onEditingComplete: () => _focus.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild),
+            onTapOutside: (_) => _focus.unfocus(disposition: UnfocusDisposition.previouslyFocusedChild),
+          ),
+        ),
+      ),
     );
   }
 }

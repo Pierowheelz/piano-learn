@@ -22,7 +22,7 @@ class RunRecord {
 
   final DateTime at; // when the run ended
   final PracticeMode mode;
-  final double speed; // 0.25..1; the slowest speed used during the run
+  final double speed; // 0.1..2 (presets 0.25..1); the slowest speed used during the run
   final Hands hands;
   final int? loopStart, loopEnd; // bar indexes of a looped section; null = whole song
   final int hit, missed, wrong;
