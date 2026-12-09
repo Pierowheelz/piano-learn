@@ -8,6 +8,7 @@ import 'run_record.dart';
 typedef _Snap = ({
   PracticeMode mode,
   Hands hands,
+  bool chords, // chord practice
   int? loopStart,
   int? loopEnd,
   int hit,
@@ -20,7 +21,8 @@ typedef _Snap = ({
 
 extension on _Snap {
   int get judged => hit + missed + wrong;
-  bool sameSettings(_Snap o) => mode == o.mode && hands == o.hands && loopStart == o.loopStart && loopEnd == o.loopEnd;
+  bool sameSettings(_Snap o) =>
+      mode == o.mode && hands == o.hands && chords == o.chords && loopStart == o.loopStart && loopEnd == o.loopEnd;
 }
 
 /// Watches a [PracticeSession] from the outside and saves each run to the
@@ -72,6 +74,15 @@ class RunRecorder {
       barJudged[n.measure]++;
       if (state == NoteState.missed) barErrors[n.measure]++;
     }
+    if (s.chordsActive) {
+      for (final i in s.chordTargets) {
+        final state = s.chordStateOf(i);
+        if (state == NoteState.pending) continue;
+        final bar = s.score.chords[i].measure;
+        barJudged[bar]++;
+        if (state == NoteState.missed) barErrors[bar]++;
+      }
+    }
     for (final w in s.wrongNotes) {
       final bar = s.score.measureAt(w.tick.floor().clamp(0, s.score.length));
       barErrors[bar]++;
@@ -82,6 +93,7 @@ class RunRecorder {
       barJudged: barJudged,
       mode: s.mode,
       hands: s.hands,
+      chords: s.chordsActive,
       loopStart: section ? s.loopStart : null,
       loopEnd: section ? s.loopEnd : null,
       hit: stats.hit,
@@ -165,6 +177,7 @@ class RunRecorder {
         wrong: p.wrong - base.wrong,
         total: p.total,
         seconds: seconds,
+        chords: p.chords,
       ),
       barErrors: trackBars ? barErrors : null,
       barsPlayed: trackBars ? barsPlayed : null,

@@ -5,7 +5,7 @@ import '../score/score.dart';
 /// Horizontal layout in staff spaces. Breaks the score into system lines that
 /// fit [lineWidth] and maps ticks to x positions for the cursor.
 class ScoreLayout {
-  ScoreLayout(this.score, this.lineWidth) {
+  ScoreLayout(this.score, this.lineWidth) : top = topFor(score) {
     _build();
   }
 
@@ -14,17 +14,52 @@ class ScoreLayout {
   final List<SystemLine> lines = [];
 
   /// Vertical metrics (staff spaces).
-  static const double topMargin = 3.0;
+  static const double topMargin = 3.0; // without chord symbols
   static const double staffGap = 5.0; // between bottom of upper and top of lower staff
   static const double bottomMargin = 2.5;
   static const double headWidth = 1.18;
   static const double leadIn = 10.0; // empty bar before the first measure for the count-in sweep
 
+  /// Space above the top staff: [topMargin], or more to fit chord symbols.
+  final double top;
+
   double get systemHeight =>
-      topMargin + 4 + (score.staffCount == 2 ? staffGap + 4 : 0) + bottomMargin;
+      top + 4 + (score.staffCount == 2 ? staffGap + 4 : 0) + bottomMargin;
 
   /// Y of the top line of [staff] within a system.
-  static double staffTop(int staff) => topMargin + staff * (4 + staffGap);
+  double staffTop(int staff) => top + staff * (4 + staffGap);
+
+  /// Chord symbols: text height, and the lowest their bottom edge may sit
+  /// (staff spaces above the top line).
+  static const double chordTextHeight = 2.0, chordLift = 1.4;
+
+  /// Space above the top staff for [score]: enough for its chord symbols to
+  /// clear the top staff's high notes and up-stems nearby (capped, so one
+  /// stray high note doesn't push every line apart).
+  static double topFor(Score score) {
+    if (score.chords.isEmpty) return topMargin;
+    var lowest = -chordLift; // lowest bottom edge any chord needs (y, 0 = top line)
+    for (final c in score.chords) {
+      final top = highestNear(score, c.tick - ticksPerQuarter ~/ 4, c.tick + ticksPerQuarter);
+      if (top - 0.5 < lowest) lowest = top - 0.5;
+    }
+    return (-lowest + chordTextHeight + 0.3).clamp(topMargin, 8.0);
+  }
+
+  /// Highest point (y, 0 = top line, up is negative) of the top staff's notes
+  /// with onsets in [from, to): noteheads, and stems that point up.
+  static double highestNear(Score score, int from, int to) {
+    var top = 0.0;
+    for (final n in score.notes) {
+      if (n.onset >= to) break;
+      if (n.staff != 0 || n.onset < from) continue;
+      final y = (score.clefAt(0, n.onset).bottomLine + 8 - n.pitch.diatonic) / 2;
+      final stemUp = n.stem != StemDir.down && n.value.quarters < 4;
+      final t = stemUp ? y - 3.5 : y - 0.6;
+      if (t < top) top = t;
+    }
+    return top;
+  }
 
   /// Y (within a system) of a diatonic step on [staff] at [tick].
   double yFor(int diatonic, int staff, int tick) =>

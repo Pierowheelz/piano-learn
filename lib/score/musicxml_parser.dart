@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
+import 'chord_symbol.dart';
 import 'score.dart';
 
 class ScoreFormatException implements Exception {
@@ -84,6 +85,7 @@ Score parseMusicXml(String xml, {String? fileName}) {
     sources = [_parsePart(parts.first, 0)];
   }
   final src = sources.length == 1 ? sources.first : _mergeParts(sources[0], sources[1]);
+  _borrowHarmonies(src, parts);
   final staffCount = sources.length == 2 || twoStaff.isNotEmpty ? 2 : 1;
 
   final title = _firstText(root, ['work/work-title', 'movement-title']) ??
@@ -170,6 +172,7 @@ class _SrcMeasure {
   bool repeatForward = false, repeatBackward = false;
   int repeatTimes = 2;
   List<int>? endings;
+  final harmonies = <(int tick, HarmonyData chord)>[];
 }
 
 List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
@@ -231,6 +234,10 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
         case 'direction':
           final tempo = _tempoOf(e);
           if (tempo != null) sm.tempos.add((pos, tempo));
+        case 'harmony':
+          final chord = parseHarmony(e);
+          final at = pos + ticks(e.getElement('offset')?.innerText);
+          if (chord != null) sm.harmonies.add((at < 0 ? 0 : at, chord));
         case 'sound':
           final t = double.tryParse(e.getAttribute('tempo') ?? '');
           if (t != null && t > 0) sm.tempos.add((pos, t));
@@ -371,9 +378,24 @@ List<_SrcMeasure> _mergeParts(List<_SrcMeasure> upper, List<_SrcMeasure> lower) 
     u.notes.addAll(l.notes);
     u.rests.addAll(l.rests);
     u.clefs.addAll(l.clefs);
+    u.harmonies.addAll(l.harmonies);
     if (l.length > u.length) u.length = l.length;
   }
   return upper;
+}
+
+/// Chord symbols written in another part (a vocal line or a chords-only
+/// staff) when the piano part has none of its own.
+void _borrowHarmonies(List<_SrcMeasure> src, List<XmlElement> parts) {
+  if (src.any((m) => m.harmonies.isNotEmpty)) return;
+  for (final part in parts) {
+    if (!part.findAllElements('harmony').any((h) => parseHarmony(h) != null)) continue;
+    final other = _parsePart(part, 0);
+    for (var i = 0; i < src.length && i < other.length; i++) {
+      src[i].harmonies.addAll(other[i].harmonies);
+    }
+    return;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -469,6 +491,7 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
   final rests = <ScoreRest>[];
   final tempos = <TempoChange>[];
   final clefChanges = <ClefChange>[];
+  final chords = <ChordSymbol>[];
   final currentClef = <Clef?>[null, null];
   var start = 0;
   var id = 0;
@@ -521,6 +544,11 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
         fingering: n.fingering,
       ));
     }
+    for (final (tick, h) in m.harmonies) {
+      if (chords.any((c) => c.tick == start + tick)) continue; // one per moment (e.g. written on both staves)
+      chords.add(ChordSymbol(
+          tick: start + tick, measure: index, root: h.root, suffix: h.suffix, intervals: h.intervals, bass: h.bass));
+    }
     for (final r in m.rests) {
       rests.add(ScoreRest(
         onset: start + r.onset,
@@ -539,6 +567,7 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
 
   notes.sort((a, b) => a.onset != b.onset ? a.onset - b.onset : a.midi - b.midi);
   clefChanges.sort((a, b) => a.tick - b.tick);
+  chords.sort((a, b) => a.tick - b.tick);
   tempos.sort((a, b) => a.tick - b.tick);
   if (tempos.isEmpty || tempos.first.tick > 0) {
     tempos.insert(0, TempoChange(0, tempos.isEmpty ? 100 : tempos.first.bpm));
@@ -555,6 +584,7 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     tempos: tempos,
     clefChanges: clefChanges,
     minor: minor ?? false,
+    chords: chords,
   );
   if (computeAccidentals) _computeAccidentals(score);
   if (computeBeams) _computeBeams(score);

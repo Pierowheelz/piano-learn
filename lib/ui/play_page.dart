@@ -122,10 +122,13 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
         metronome: widget.services.metronome,
         sound: widget.services.sound,
         vsync: this,
-      )..playAlong = widget.services.playAlong;
+      )
+        ..playAlong = widget.services.playAlong
+        ..chordMode = widget.services.chordMode;
       // An exercise's best is for the hands it's written for, not a one-hand run of it.
       session.onFinished = (acc) {
         final offStaff = switch (session.hands) { Hands.both => -1, Hands.right => 1, Hands.left => 0 };
+        if (session.chordsActive) return; // chord practice has bests of its own, in the run history
         if (source.song != null || score.notes.every((n) => n.staff != offStaff)) source.onFinished?.call(acc);
       };
       // A new piece keeps the settings you were practising with.
@@ -409,6 +412,21 @@ class _Toolbar extends StatelessWidget {
                     : null,
               ),
             ],
+            if (s.hasChords) ...[
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.queue_music),
+                label: const Text('Chords'),
+                tooltip: s.hands == Hands.right && s.score.staffCount == 2
+                    ? 'Chord practice is for the left hand: pick Both hands or Left hand'
+                    : 'Left hand: play any voicing of the chord symbols instead of the written notes',
+                selected: s.chordMode,
+                onSelected: (on) {
+                  s.setChordMode(on);
+                  services.chordMode = on;
+                },
+              ),
+            ],
             gap,
             FilterChip(
               avatar: const Icon(Icons.timer_outlined),
@@ -503,7 +521,7 @@ class _Overlay extends StatelessWidget {
         if (session.state == SessionState.countIn && session.countInBeatsLeft > 0) {
           return IgnorePointer(
             child: Align(
-              alignment: const Alignment(0.9, -0.9),
+              alignment: const Alignment(0.95, 0.95), // bottom right: clear of the playing line and its chord symbols
               child: Text('${session.countInBeatsLeft}',
                   style: theme.textTheme.displayLarge?.copyWith(color: theme.colorScheme.primary)),
             ),

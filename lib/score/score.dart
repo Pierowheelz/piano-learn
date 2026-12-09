@@ -2,6 +2,10 @@
 /// measures and notes are in the order they are played.
 library;
 
+import 'chord_symbol.dart';
+
+export 'chord_symbol.dart' show ChordSymbol;
+
 /// Time unit: ticks. One quarter note = 960 ticks (divisible by 2, 3, 4, 5...).
 const int ticksPerQuarter = 960;
 
@@ -255,6 +259,7 @@ class Score {
     required this.tempos,
     required this.clefChanges,
     this.minor = false,
+    this.chords = const [],
   });
 
   final String title;
@@ -266,6 +271,9 @@ class Score {
   final List<TempoChange> tempos; // sorted, first at tick 0
   final List<ClefChange> clefChanges; // sorted by tick (includes initial clefs)
   final bool minor;
+
+  /// Chord symbols above the staff, sorted by tick (repeats unrolled).
+  final List<ChordSymbol> chords;
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
 
