@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'exercises/exercise_progress.dart';
 import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
@@ -13,7 +14,8 @@ import 'practice/piano_synth.dart';
 class AppServices {
   AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.synth, required this.prefs})
       : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system),
-        showFingering = ValueNotifier(prefs.getBool('showFingering') ?? false);
+        showFingering = ValueNotifier(prefs.getBool('showFingering') ?? false),
+        exercises = ExerciseProgress(prefs);
 
   final KeyboardState keyboard;
   final MidiConnection midi;
@@ -25,6 +27,9 @@ class AppServices {
   /// connection panel and a keyboard is connected, otherwise on [synth].
   late final NoteOutput sound = MidiOut(midi, fallback: synth);
   final SharedPreferences prefs;
+
+  /// Best scores and history for scales, warm-ups and sight reading.
+  final ExerciseProgress exercises;
 
   /// Light / dark choice, remembered. System default until first toggled.
   final ValueNotifier<ThemeMode> themeMode;
