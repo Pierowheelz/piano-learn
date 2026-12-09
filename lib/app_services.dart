@@ -35,6 +35,10 @@ class AppServices {
     showFingering.value = on;
     prefs.setBool('showFingering', on);
   }
+
+  /// Hands-separate practice: the app plays the other hand. On by default.
+  bool get playAlong => prefs.getBool('playAlong') ?? true;
+  set playAlong(bool on) => prefs.setBool('playAlong', on);
 }
 
 /// App-bar button that switches between light and dark.

@@ -3,15 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_soloud/flutter_soloud.dart' show SoundHandle;
 
 import '../input/keyboard_state.dart';
 import '../notation/score_painter.dart' show WrongNote;
 import '../score/score.dart';
 import 'metronome.dart';
-import 'piano_synth.dart';
+import 'note_output.dart';
 
-/// [listen]: the app plays the song on a synthesised piano, no scoring.
+/// [listen]: the app plays the song itself (on [PracticeSession.sound]), no scoring.
 enum PracticeMode { tempo, wait, listen }
 
 enum NoteState { pending, hit, missed }
@@ -23,13 +22,14 @@ enum Hands { both, right, left }
 
 /// Drives a practice run: moves the playhead, matches key presses to score
 /// notes, tracks hits / misses / wrong notes, loops a section, and clicks the
-/// metronome. In listen mode it plays the notes itself on [synth].
+/// metronome. In listen mode it plays the notes itself on [sound]; with
+/// [playAlong] it plays the hand you're not practising.
 class PracticeSession extends ChangeNotifier {
   PracticeSession({
     required this.score,
     required this.keyboard,
     required this.metronome,
-    this.synth,
+    this.sound,
     required TickerProvider vsync,
   }) {
     _ticker = vsync.createTicker(_onFrame);
@@ -45,7 +45,7 @@ class PracticeSession extends ChangeNotifier {
   final Score score;
   final KeyboardState keyboard;
   final Metronome metronome;
-  final PianoSynth? synth;
+  final NoteOutput? sound;
   late final Ticker _ticker;
   late final StreamSubscription<int> _pressSub;
   late final List<ScoreNote> _playable; // sorted by onset
@@ -57,6 +57,9 @@ class PracticeSession extends ChangeNotifier {
   PracticeMode mode = PracticeMode.tempo;
   Hands hands = Hands.both;
   bool metronomeOn = false;
+
+  /// Tempo and wait modes: the app plays the other hand while you practise one.
+  bool playAlong = true;
   bool loopOn = false;
   int loopStart = 0;
   late int loopEnd;
@@ -75,10 +78,10 @@ class PracticeSession extends ChangeNotifier {
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
-  int _soundIdx = 0; // listen mode: next note to sound
+  int _soundIdx = 0; // next note the app may sound (advances in every mode)
   final Map<int, int> _soundEnd = {}; // tie root id -> tick its sound ends
-  final List<({double end, SoundHandle handle})> _voices = [];
-  bool _synthReady = false;
+  final List<({double end, Object voice})> _voices = [];
+  bool _soundReady = false;
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
 
@@ -91,6 +94,13 @@ class PracticeSession extends ChangeNotifier {
       hands == Hands.both ||
       (hands == Hands.right && n.staff == 0) ||
       (hands == Hands.left && n.staff == 1);
+
+  /// Play along only matters with one hand chosen on a two-staff score.
+  bool get canPlayAlong => score.staffCount == 2 && hands != Hands.both && mode != PracticeMode.listen;
+
+  /// The app sounds this note itself: every practised note in listen mode,
+  /// the other hand's notes when playing along.
+  bool _sounds(ScoreNote n) => mode == PracticeMode.listen ? counts(n) : playAlong && !counts(n);
 
   int get rangeStartTick => loopOn ? score.measures[loopStart].start : 0;
   int get rangeEndTick => loopOn ? score.measures[loopEnd].end : score.length;
@@ -134,7 +144,7 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
-    if (mode == PracticeMode.listen) _prepareSynth();
+    if (mode == PracticeMode.listen || (playAlong && canPlayAlong)) _prepareSound();
     if (mode == PracticeMode.tempo && state != SessionState.armed) {
       // First tap: start on the first note you play. Second tap: count in.
       state = SessionState.armed;
@@ -192,7 +202,7 @@ class PracticeSession extends ChangeNotifier {
     mode = m;
     if (m == PracticeMode.listen) {
       if (state == SessionState.finished) state = SessionState.stopped; // drop the old result card
-      _prepareSynth();
+      _prepareSound();
     }
     _syncPointers();
     notifyListeners();
@@ -201,7 +211,15 @@ class PracticeSession extends ChangeNotifier {
   void setHands(Hands h) {
     hands = h;
     _syncWait();
+    if (running && playAlong && canPlayAlong) _prepareSound();
     version++;
+    notifyListeners();
+  }
+
+  void setPlayAlong(bool on) {
+    playAlong = on;
+    if (!on && mode != PracticeMode.listen) _releaseAll();
+    if (on && running && canPlayAlong) _prepareSound();
     notifyListeners();
   }
 
@@ -292,7 +310,7 @@ class PracticeSession extends ChangeNotifier {
       return;
     }
     if (state != SessionState.playing) return;
-    if (mode == PracticeMode.listen && !_synthReady) return; // hold until samples are loaded
+    if (mode == PracticeMode.listen && !_soundReady) return; // hold until samples are loaded
 
     var t = tick.value + dt * rate;
     if (mode == PracticeMode.wait) {
@@ -300,7 +318,7 @@ class PracticeSession extends ChangeNotifier {
       if (target != null && t >= target) t = target;
     }
     final end = rangeEndTick.toDouble();
-    if (mode == PracticeMode.listen) _sound(math.min(t, end));
+    _sound(math.min(t, end));
     if (t >= end) {
       _clickBeats(end - 0.5);
       if (mode == PracticeMode.tempo) _checkMisses(end + _lateSeconds * rate);
@@ -387,6 +405,8 @@ class PracticeSession extends ChangeNotifier {
       if (!g.any((n) => n.midi == midi && counts(n) && _states[n.id] == null)) return;
       tick.value = g.first.onset.toDouble();
       _clickedUpTo = tick.value - 0.5;
+      _soundIdx = _firstFrom(tick.value); // the other hand joins here, not from the start
+      _sound(tick.value + 1); // ...and in time with this note
       state = SessionState.playing;
       _clickBeats(tick.value); // click with the note, not a frame later
       _lastFrame = null;
@@ -433,7 +453,12 @@ class PracticeSession extends ChangeNotifier {
         if (match.onset > tick.value) {
           tick.value = match.onset.toDouble(); // follow the player
           _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
+          // Played ahead: skip the other hand's notes in between rather than
+          // sounding them all at once.
+          _soundIdx = math.max(_soundIdx, _firstFrom(tick.value));
         }
+        // Chord complete: the other hand's notes at this onset sound with it.
+        if (_waitTarget() != match.onset) _sound(match.onset + 1.0);
       }
     } else if (t >= rangeStartTick && t < rangeEndTick) {
       wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi));
@@ -443,30 +468,30 @@ class PracticeSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _prepareSynth() =>
-      Future.value(synth?.prepare({for (final n in _playable) n.midi})).whenComplete(() => _synthReady = true);
+  void _prepareSound() =>
+      Future.value(sound?.prepare({for (final n in _playable) n.midi})).whenComplete(() => _soundReady = true);
 
-  /// Listen mode: start notes whose onset the playhead has passed, and let go
-  /// of the ones that have ended.
+  /// Starts the notes the app plays itself (see [_sounds]) whose onset is
+  /// before [upTo], and lets go of the ones that have ended. Called every
+  /// frame in every mode so [_soundIdx] keeps up even when nothing sounds.
   void _sound(double upTo) {
-    final synth = this.synth;
-    if (synth == null) return;
+    final sound = this.sound;
     _voices.removeWhere((v) {
       if (v.end > upTo) return false;
-      synth.release(v.handle);
+      sound?.noteOff(v.voice);
       return true;
     });
     while (_soundIdx < _playable.length && _playable[_soundIdx].onset < upTo) {
       final n = _playable[_soundIdx++];
-      if (!counts(n)) continue;
-      final handle = synth.noteOn(n.midi, velocity: n.staff == 0 ? 1 : 0.75); // melody on top
-      if (handle != null) _voices.add((end: (_soundEnd[n.id] ?? n.end).toDouble(), handle: handle));
+      if (sound == null || !_sounds(n)) continue;
+      final voice = sound.noteOn(n.midi, velocity: n.staff == 0 ? 1 : 0.75); // melody on top
+      if (voice != null) _voices.add((end: (_soundEnd[n.id] ?? n.end).toDouble(), voice: voice));
     }
   }
 
   void _releaseAll() {
     for (final v in _voices) {
-      synth?.release(v.handle);
+      sound?.noteOff(v.voice);
     }
     _voices.clear();
   }

@@ -45,9 +45,11 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           score: score,
           keyboard: widget.services.keyboard,
           metronome: widget.services.metronome,
-          synth: widget.services.synth,
+          sound: widget.services.synth,
           vsync: this,
-        )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
+        )
+          ..playAlong = widget.services.playAlong
+          ..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
@@ -246,6 +248,21 @@ class _Toolbar extends StatelessWidget {
                 value: s.hands,
                 items: const {Hands.both: 'Both hands', Hands.right: 'Right hand only', Hands.left: 'Left hand only'},
                 onSelected: s.setHands,
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.piano_outlined),
+                label: const Text('Play along'),
+                tooltip: s.canPlayAlong
+                    ? 'The app plays the other hand while you practise this one'
+                    : 'Pick one hand to have the app play the other',
+                selected: s.playAlong && s.canPlayAlong,
+                onSelected: s.canPlayAlong
+                    ? (on) {
+                        s.setPlayAlong(on);
+                        services.playAlong = on;
+                      }
+                    : null,
               ),
             ],
             gap,
