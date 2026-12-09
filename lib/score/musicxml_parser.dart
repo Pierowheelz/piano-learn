@@ -213,6 +213,7 @@ class _SrcMeasure {
   final tempos = <(int tick, double bpm)>[];
   bool repeatForward = false, repeatBackward = false;
   int repeatTimes = 2;
+  int? timesFromWords; // "3x" written by a repeat that has no times attribute
   List<int>? endings;
   String? timeSymbol;
   final graces = <_SrcGrace>[];
@@ -369,6 +370,11 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             }
           }
           final words = types.where((t) => t.name.local == 'words').map((t) => t.innerText.trim()).join(' ').trim();
+          final times = int.tryParse(_timesWords.firstMatch(words)?.group(1) ?? '');
+          if (times != null && times > 1 && times < 10) {
+            sm.timesFromWords = times;
+            if (sm.repeatBackward && sm.repeatTimes == 2) sm.repeatTimes = times;
+          }
           _navigation(sm, e.getElement('sound'), words,
               segnoSign: types.any((t) => t.name.local == 'segno'), codaSign: types.any((t) => t.name.local == 'coda'));
         case 'sound':
@@ -381,7 +387,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             if (repeat.getAttribute('direction') == 'forward') sm.repeatForward = true;
             if (repeat.getAttribute('direction') == 'backward') {
               sm.repeatBackward = true;
-              sm.repeatTimes = int.tryParse(repeat.getAttribute('times') ?? '') ?? 2;
+              sm.repeatTimes = int.tryParse(repeat.getAttribute('times') ?? '') ?? sm.timesFromWords ?? 2;
             }
           }
           final ending = e.getElement('ending');
@@ -545,6 +551,7 @@ final _daCapo = RegExp(r'\bD\.\s*C\.|\bda\s+capo\b', caseSensitive: false);
 final _dalSegno = RegExp(r'\bD\.\s*S\.|\bdal\s+segno\b', caseSensitive: false);
 final _alFine = RegExp(r'\bal\s+fine\b', caseSensitive: false);
 final _toCoda = RegExp(r'\bto\s+coda\b', caseSensitive: false);
+final _timesWords = RegExp(r'^(?:play\s+)?(\d+)\s*(?:x|×|times)$', caseSensitive: false);
 final _fineWord = RegExp(r'^fine\.?$', caseSensitive: false);
 final _codaWord = RegExp(r'^coda\.?$', caseSensitive: false);
 

@@ -157,6 +157,15 @@ void main() {
       expect(s.measures.map((m) => m.number), ['1', '2', '3', '4', '1', '2']);
     });
 
+    test('"3x" by a repeat sign plays it three times', () {
+      final s = scoreOf([
+        '<barline location="left"><repeat direction="forward"/></barline>${whole('C')}',
+        '${whole('D')}<direction><direction-type><words>3x</words></direction-type></direction>'
+            '<barline location="right"><repeat direction="backward"/></barline>',
+      ]);
+      expect(s.measures.map((m) => m.number), ['1', '2', '1', '2', '1', '2']);
+    });
+
     test('bundled songs with D.C. al Fine', () {
       final swing = load('assets/catalogue/public/swing_low.mxl');
       expect(swing.measures.map((m) => m.number), [for (var i = 1; i <= 16; i++) '$i', for (var i = 1; i <= 8; i++) '$i']);

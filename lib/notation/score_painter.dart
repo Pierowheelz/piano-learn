@@ -911,7 +911,10 @@ class _SystemPainter {
   }
 
   /// 8va / 8vb / 15ma lines over notes written away from their sounding octave.
+  static final _hasOctaveLines = Expando<bool>();
+
   void _octaveLines() {
+    if (!(_hasOctaveLines[score] ??= score.notes.any((n) => n.octaveShift != 0))) return;
     for (var staff = 0; staff < score.staffCount; staff++) {
       final ns = score.notes.where((n) => n.staff == staff).toList();
       var i = 0;
