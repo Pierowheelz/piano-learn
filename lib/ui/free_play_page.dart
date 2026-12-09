@@ -5,6 +5,7 @@ import '../app_services.dart';
 import '../notation/pitch.dart';
 import '../notation/staff_painter.dart';
 import 'connection_panel.dart';
+import 'keep_screen_on.dart';
 
 /// Blank grand staff showing whatever keys are pressed.
 class FreePlayPage extends StatelessWidget {
@@ -15,7 +16,7 @@ class FreePlayPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final kb = services.keyboard;
-    return Focus(
+    return KeepScreenOn(child: Focus(
       autofocus: true,
       onKeyEvent: (_, event) => computerKeyboardAsPiano(services, event),
       child: Scaffold(
@@ -54,7 +55,7 @@ class FreePlayPage extends StatelessWidget {
           },
         ),
       ),
-    );
+    ));
   }
 }
 

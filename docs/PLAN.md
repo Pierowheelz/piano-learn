@@ -36,6 +36,8 @@ lib/
 
 **Notation renderer:** our own engraving: `ScoreLayout` (spacing, line breaks, tick → x) plus `ScorePainter` (Bravura glyphs). Every note can be coloured per practice state, and the cursor is a separate layer.
 
+**Screen stays on** while the practice or free-play screen is open (`KeepScreenOn` in `lib/ui/keep_screen_on.dart`, using `wakelock_plus`), since playing never touches the screen. It is released on every other page and while the app is in the background.
+
 **Connection UX:** a slide-out panel (not a Settings page) opened from a status chip in the top bar. It shows the remembered device and its state, and offers scan / connect / forget plus the keyboard range (press the lowest and highest keys, or pick a 88/76/61 preset). The app reconnects automatically on launch and whenever the piano comes back into range.
 
 ## Milestones
