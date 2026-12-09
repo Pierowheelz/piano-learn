@@ -57,9 +57,10 @@ extension _FeedbackPaint on _SystemPainter {
       extent[key] = e == null ? (lo, hi) : (math.min(e.$1, lo), math.max(e.$2, hi));
     }
     for (final MapEntry(key: (staff, onset), value: hits) in groups.entries) {
-      final offset = hits.map((h) => h.offset! - t.latency).reduce((a, b) => a + b) / hits.length;
-      final window = hits.map((h) => h.window).reduce((a, b) => a + b) / hits.length;
-      final verdict = judgeTiming(offset, window);
+      // The note furthest outside its window, so no early/late note is hidden.
+      final worst = hits.reduce((a, b) => (a.offset! - t.latency).abs() - a.window >= (b.offset! - t.latency).abs() - b.window ? a : b);
+      final offset = worst.offset! - t.latency;
+      final verdict = judgeTiming(offset, worst.window);
       if (verdict == TimingVerdict.onTime) continue;
       final above = score.staffCount == 2 && staff == 1; // into the gap between the staves
       final top = staffTopY(staff);

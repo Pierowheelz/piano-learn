@@ -168,7 +168,7 @@ class _SrcMeasure {
   final clefs = <(int tick, int staff, Clef clef)>[];
   final tempos = <(int tick, double bpm)>[];
   final dynamics = <DynamicMark>[]; // ticks within the measure
-  final wedges = <({int tick, int staff, String type, int number, bool below})>[];
+  final wedges = <({int tick, int staff, String type, int number, bool below, int part})>[];
   bool repeatForward = false, repeatBackward = false;
   int repeatTimes = 2;
   List<int>? endings;
@@ -345,7 +345,7 @@ void _directionDynamics(XmlElement direction, int tick, int staffOffset, _SrcMea
       final kind = w.getAttribute('type');
       if (kind != 'crescendo' && kind != 'diminuendo' && kind != 'stop') continue;
       final number = int.tryParse(w.getAttribute('number') ?? '1') ?? 1;
-      sm.wedges.add((tick: tick < 0 ? 0 : tick, staff: staff, type: kind!, number: number, below: below));
+      sm.wedges.add((tick: tick < 0 ? 0 : tick, staff: staff, type: kind!, number: number, below: below, part: staffOffset));
     }
   }
 }
@@ -498,7 +498,7 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
   final clefChanges = <ClefChange>[];
   final dynamics = <DynamicMark>[];
   final hairpins = <Hairpin>[];
-  final openWedges = <int, ({int tick, int staff, bool crescendo, bool below, int barEnd})>{}; // by wedge number
+  final openWedges = <(int, int), ({int tick, int staff, bool crescendo, bool below, int barEnd})>{}; // by part and wedge number
   final currentClef = <Clef?>[null, null];
   var start = 0;
   var id = 0;
@@ -538,12 +538,12 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     // Hairpins are paired in playback order, so one inside a repeat is drawn
     // (and judged) on every pass.
     for (final w in [...m.wedges]..sort((a, b) => a.tick - b.tick)) {
-      final open = openWedges.remove(w.number);
+      final open = openWedges.remove((w.part, w.number));
       if (open != null && (w.type == 'stop' || open.tick < start + w.tick)) {
         hairpins.add(Hairpin(start: open.tick, end: start + w.tick, staff: open.staff, crescendo: open.crescendo, below: open.below));
       }
       if (w.type != 'stop') {
-        openWedges[w.number] = (tick: start + w.tick, staff: w.staff, crescendo: w.type == 'crescendo', below: w.below, barEnd: start + m.length);
+        openWedges[(w.part, w.number)] = (tick: start + w.tick, staff: w.staff, crescendo: w.type == 'crescendo', below: w.below, barEnd: start + m.length);
       }
     }
     for (final n in m.notes) {

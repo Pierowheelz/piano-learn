@@ -64,13 +64,12 @@ class _SettingsBody extends StatelessWidget {
           value: fb.latencyMs.value.toDouble(),
           onChanged: fb.timing.value ? (v) => fb.setLatency(v.round()) : null,
         ),
-        Row(children: [
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           FilledButton.tonalIcon(
             icon: const Icon(Icons.av_timer),
             label: const Text('Calibrate…'),
             onPressed: fb.timing.value ? () => _calibrate(context) : null,
           ),
-          const SizedBox(width: 8),
           Tooltip(
             message: 'Times a quiet note sent to the piano and back (needs a piano that echoes notes). '
                 'Measures the MIDI link only; Calibrate also covers the speakers and you.',
@@ -85,7 +84,6 @@ class _SettingsBody extends StatelessWidget {
                   : null,
             ),
           ),
-          const SizedBox(width: 8),
           TextButton(onPressed: fb.timing.value ? () => fb.setLatency(0) : null, child: const Text('Reset to 0')),
         ]),
       ]),
@@ -234,6 +232,7 @@ class _RoundTripDialog extends StatefulWidget {
 }
 
 class _RoundTripDialogState extends State<_RoundTripDialog> {
+  bool _closed = false; // stop sending as soon as a button closes the dialog
   bool _done = false;
   double? _trip; // seconds
 
@@ -241,7 +240,8 @@ class _RoundTripDialogState extends State<_RoundTripDialog> {
   void initState() {
     super.initState();
     final midi = widget.services.midi;
-    measureMidiRoundTrip(send: midi.sendNote, returns: [midi.echoes, widget.services.keyboard.presses]).then((t) {
+    measureMidiRoundTrip(send: midi.sendNote, returns: [midi.echoes, widget.services.keyboard.presses], cancelled: () => _closed || !mounted)
+        .then((t) {
       if (mounted) {
         setState(() {
           _done = true;
@@ -268,7 +268,13 @@ class _RoundTripDialogState extends State<_RoundTripDialog> {
                     'This leaves out the speakers and your reaction; Calibrate includes them.'),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () {
+            _closed = true;
+            Navigator.pop(context);
+          },
+          child: const Text('Cancel'),
+        ),
         if (trip != null) FilledButton(onPressed: () => Navigator.pop(context, oneWay), child: Text('Use $oneWay ms')),
       ],
     );

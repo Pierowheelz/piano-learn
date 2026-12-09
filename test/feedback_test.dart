@@ -124,6 +124,17 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('muted input (settings open) neither starts nor scores a run', (tester) async {
+    final kb = KeyboardState();
+    final s = PracticeSession(score: quarters(), keyboard: kb, metronome: Metronome(), vsync: const TestVSync());
+    s.setMode(PracticeMode.wait);
+    s.inputMuted = true;
+    kb.noteOn(60, 70);
+    kb.noteOn(61, 70);
+    expect((s.state, s.stats.hit, s.wrongNotes.length), (SessionState.stopped, 0, 0));
+    s.dispose();
+  });
+
   testWidgets('wait mode records velocity but no timing', (tester) async {
     final score = quarters();
     final kb = KeyboardState();

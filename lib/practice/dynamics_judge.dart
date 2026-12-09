@@ -51,6 +51,8 @@ class DynamicsJudge {
   final Score score;
   final List<_Cue> _cues = [];
 
+  late final Map<int, ScoreNote> _byId = {for (final n in score.notes) n.id: n};
+
   /// Notes compared on each side of a level change.
   static const window = 6;
 
@@ -131,7 +133,7 @@ class DynamicsJudge {
   /// Judges what has been played so far. [counts] says which notes are being
   /// practised (one hand or both).
   DynamicsReport judge(PerformanceLog log, bool Function(ScoreNote) counts) {
-    final all = [for (final h in log.values) h.velocity.toDouble()];
+    final all = [for (final h in log.values) if (counts(_byId[h.id]!)) h.velocity.toDouble()];
     final typical = median([...all]) ?? 64;
     final step = math.max(3.0, typical * 0.06);
 
@@ -144,8 +146,14 @@ class DynamicsJudge {
       var verdict = DynamicsVerdict.pending;
       double? diff;
       if (c.hairpin != null) {
-        final v = vel(c.after);
-        if (v.length >= 3) {
+        // One value per onset (its loudest note): a chord's own notes aren't a swell.
+        final byOnset = <int, double>{};
+        for (final n in c.after) {
+          final h = counts(n) ? log[n.id] : null;
+          if (h != null) byOnset[n.onset] = math.max(byOnset[n.onset] ?? 0, h.velocity.toDouble());
+        }
+        final v = (byOnset.entries.toList()..sort((a, b) => a.key - b.key)).map((e) => e.value).toList();
+        if (v.length >= 2) {
           final k = math.max(1, v.length ~/ 3);
           diff = median(v.sublist(v.length - k))! - median(v.sublist(0, k))!;
         }
@@ -186,7 +194,7 @@ class DynamicsJudge {
     for (var s = 0; s < score.staffCount; s++) {
       final byOnset = <int, double>{};
       for (final h in log.values) {
-        if (h.staff != s || accents.contains(h.id)) continue;
+        if (h.staff != s || accents.contains(h.id) || !counts(_byId[h.id]!)) continue;
         byOnset[h.onset] = math.max(byOnset[h.onset] ?? 0, h.velocity.toDouble());
       }
       final seq = (byOnset.entries.toList()..sort((a, b) => a.key - b.key)).map((e) => e.value).toList();
@@ -198,7 +206,7 @@ class DynamicsJudge {
     }
     final unevenness = devs.isEmpty ? null : devs.reduce((a, b) => a + b) / devs.length / typical;
 
-    return DynamicsReport(marks: marks, hairpins: hairpins, balance: balance, unevenness: unevenness, step: step, hits: all.length);
+    return DynamicsReport(marks: marks, hairpins: hairpins, balance: balance, unevenness: unevenness, step: step);
   }
 }
 
@@ -209,7 +217,6 @@ class DynamicsReport {
     required this.balance,
     required this.unevenness,
     required this.step,
-    required this.hits,
   });
 
   final Map<DynamicMark, DynamicsVerdict> marks; // changes of level and accents (not the opening level)
@@ -224,7 +231,6 @@ class DynamicsReport {
 
   /// The smallest difference that counts as louder or softer.
   final double step;
-  final int hits;
 
   Iterable<DynamicsVerdict> get _all => [...marks.values, ...hairpins.values];
   int get followed => _all.where((v) => v == DynamicsVerdict.followed).length;

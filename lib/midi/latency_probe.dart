@@ -21,6 +21,7 @@ Future<double?> measureMidiRoundTrip({
   int count = 8,
   Duration timeout = const Duration(milliseconds: 400),
   Duration gap = const Duration(milliseconds: 120),
+  bool Function()? cancelled, // e.g. the dialog was closed: stop sending
 }) async {
   final clock = Stopwatch()..start();
   final trips = <double>[];
@@ -32,7 +33,7 @@ Future<double?> measureMidiRoundTrip({
       }),
   ];
   try {
-    for (var i = 0; i < count; i++) {
+    for (var i = 0; i < count && !(cancelled?.call() ?? false); i++) {
       final reply = waiting = Completer<void>();
       final sentAt = clock.elapsedMicroseconds;
       send(note, 1);

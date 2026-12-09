@@ -61,6 +61,9 @@ class PracticeSession extends ChangeNotifier {
   Hands hands = Hands.both;
   bool metronomeOn = false;
 
+  /// Key presses are ignored (e.g. while latency calibration takes taps).
+  bool inputMuted = false;
+
   /// Tempo and wait modes: the app plays the other hand while you practise one.
   bool playAlong = true;
   bool loopOn = false;
@@ -420,7 +423,7 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void _onPress(int midi) {
-    if (state == SessionState.finished || mode == PracticeMode.listen) return;
+    if (state == SessionState.finished || mode == PracticeMode.listen || inputMuted) return;
     // Where the playhead really was at this press (timing feedback only).
     final pressTick = running
         ? tick.value + math.min(0.1, (_clockMicros() - _tickAtMicros) / 1e6) * _ticksPerSecond
@@ -499,7 +502,8 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void _logHit(ScoreNote n, int midi, double? pressTick, double rate) {
-    final beat = score.measures[n.measure].beatTicks / rate;
+    // At the note's own tempo, not the playhead's (they differ across a tempo change).
+    final beat = score.measures[n.measure].beatTicks / (score.tempoAt(n.onset) / 60 * ticksPerQuarter * speed);
     performance.record(NoteHit(
       id: n.id,
       onset: n.onset,

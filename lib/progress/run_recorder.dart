@@ -85,10 +85,16 @@ class RunRecorder {
       barErrors[bar]++;
       barJudged[bar]++;
     }
+    final byId = {for (final n in s.score.notes) n.id: n};
     return (
       barErrors: barErrors,
       barJudged: barJudged,
-      hits: s.performance.hits,
+      // Same notes as the hit count: chosen hands, inside the play range.
+      hits: {
+        for (final h in s.performance.values)
+          if (s.counts(byId[h.id]!) && h.onset >= s.rangeStartTick && h.onset < s.rangeEndTick)
+            h.id: h,
+      },
       mode: s.mode,
       hands: s.hands,
       loopStart: section ? s.loopStart : null,

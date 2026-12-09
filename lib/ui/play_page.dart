@@ -257,7 +257,14 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           IconButton(
             tooltip: 'Practice settings (timing and dynamics feedback)',
             icon: const Icon(Icons.tune),
-            onPressed: () => showPracticeSettings(context, widget.services),
+            onPressed: () async {
+              // Calibration taps go to the keyboard too: keep them out of the run.
+              final s = _session;
+              if (s?.running ?? false) s!.pause(); // an armed run stays armed, just muted
+              s?.inputMuted = true;
+              await showPracticeSettings(context, widget.services);
+              s?.inputMuted = false;
+            },
           ),
           ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
@@ -567,15 +574,19 @@ class _Overlay extends StatelessWidget {
 
 /// The result card's timing and dynamics lines; none with both switched off.
 List<({String text, bool muted})> feedbackLines(PracticeSession session, FeedbackSettings feedback) {
+  // The notes the card's score counts: this hand choice, inside the play range.
+  bool inRun(ScoreNote n) => session.counts(n) && n.onset >= session.rangeStartTick && n.onset < session.rangeEndTick;
+  final notes = {for (final n in session.score.notes) n.id: n};
+  final hits = session.performance.values.where((h) => inRun(notes[h.id]!));
   final timing = feedback.timing.value && session.mode == PracticeMode.tempo
-      ? summarizeTiming(session.performance.values, latency: feedback.latencySeconds)
+      ? summarizeTiming(hits, latency: feedback.latencySeconds)
       : null;
-  final dynamics = feedback.dynamics.value ? DynamicsJudge.of(session.score).judge(session.performance, session.counts) : null;
+  final dynamics = feedback.dynamics.value ? DynamicsJudge.of(session.score).judge(session.performance, inRun) : null;
   return [
     if (timing != null) ...[
       (text: 'Timing: ${timing.countsText} · ${timing.typicalText}', muted: false),
       if (feedback.latencyMs.value == 0) (text: 'Latency not calibrated yet: see Practice settings in the top bar.', muted: true),
     ],
-    if (dynamics != null && dynamics.hits >= 8) ...[for (final l in dynamics.lines) (text: l, muted: false)],
+    if (dynamics != null) ...[for (final l in dynamics.lines) (text: l, muted: false)],
   ];
 }
