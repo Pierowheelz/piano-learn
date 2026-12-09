@@ -6,6 +6,7 @@ import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'midi/midi_out.dart';
+import 'practice/feedback_settings.dart';
 import 'practice/metronome.dart';
 import 'practice/note_output.dart';
 import 'practice/piano_synth.dart';
@@ -51,9 +52,17 @@ class AppServices {
     prefs.setBool('showFingering', on);
   }
 
+  /// Timing and dynamics feedback switches and the MIDI latency offset.
+  late final FeedbackSettings feedback = FeedbackSettings(prefs);
+
   /// Hands-separate practice: the app plays the other hand. On by default.
   bool get playAlong => prefs.getBool('playAlong') ?? true;
   set playAlong(bool on) => prefs.setBool('playAlong', on);
+
+  /// Chord practice (left hand plays any voicing of the chord symbols) for
+  /// songs that have chord symbols. Off by default.
+  bool get chordMode => prefs.getBool('chordMode') ?? false;
+  set chordMode(bool on) => prefs.setBool('chordMode', on);
 }
 
 /// App-bar button that switches between light and dark.

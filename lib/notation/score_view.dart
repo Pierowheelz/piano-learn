@@ -5,6 +5,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../practice/dynamics_judge.dart';
+import '../practice/feedback_settings.dart';
 import '../practice/practice_session.dart';
 import '../score/score.dart';
 import 'glyphs.dart';
@@ -18,20 +20,31 @@ import 'score_painter.dart';
 /// it, tap a note to show its name and finger, long-press a bar to set the
 /// repeat end (then long-press again to set the repeat start).
 class ScoreView extends StatefulWidget {
-  const ScoreView({super.key, required this.session, required this.colors, this.fingers = const {}, this.showFingering = false});
+  const ScoreView({super.key, required this.session, required this.colors, this.fingers = const {}, this.showFingering = false, this.feedback});
 
   final PracticeSession session;
   final NoteColors colors;
   final Map<int, int> fingers; // note id -> suggested finger
   final bool showFingering; // finger numbers on every note
+  final FeedbackSettings? feedback; // timing / dynamics feedback switches; null = both off
 
   @override
   State<ScoreView> createState() => _ScoreViewState();
 }
 
 class NoteColors {
-  const NoteColors({required this.ink, required this.hit, required this.missed, required this.wrong, required this.cursor, required this.loop});
+  const NoteColors({
+    required this.ink,
+    required this.hit,
+    required this.missed,
+    required this.wrong,
+    required this.cursor,
+    required this.loop,
+    this.early = const Color(0xFF2E8BE6),
+    this.late = const Color(0xFFF08C00),
+  });
   final Color ink, hit, missed, wrong, cursor, loop;
+  final Color early, late; // timing feedback marks; [late] also marks a dynamic not followed
 }
 
 enum _Pan { none, scroll, cursor }
@@ -124,6 +137,38 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     _targetLine = -1;
   }
 
+  // Dynamics verdicts, worked out again only when a note's state changes.
+  DynamicsReport? _report;
+  (int, Hands)? _reportFor;
+
+  DynamicsReport? _dynamicsReport() {
+    final judge = DynamicsJudge.of(score);
+    if (!judge.hasMarks) return null;
+    final key = (session.version, session.hands);
+    if (_reportFor != key) {
+      _reportFor = key;
+      _report = judge.judge(session.performance, session.counts);
+    }
+    return _report;
+  }
+
+  TimingOverlay? _timingOverlay(NoteColors c) {
+    final fb = widget.feedback;
+    if (fb == null || !fb.timing.value) return null;
+    return TimingOverlay(log: session.performance, latency: fb.latencySeconds, early: c.early, late: c.late);
+  }
+
+  DynamicsOverlay? _dynamicsOverlay(NoteColors c) {
+    final fb = widget.feedback;
+    if (fb == null || !fb.dynamics.value) return null;
+    return DynamicsOverlay(report: _dynamicsReport(), followed: c.hit, notFollowed: c.late);
+  }
+
+  int get _feedbackVersion {
+    final fb = widget.feedback;
+    return fb == null ? 0 : Object.hash(fb.timing.value, fb.dynamics.value, fb.latencyMs.value);
+  }
+
   Color _colorFor(ScoreNote n) {
     final c = widget.colors;
     if (!session.counts(n)) return c.ink.withValues(alpha: 0.3);
@@ -134,12 +179,22 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     };
   }
 
+  /// Chord practice: played changes green, missed ones grey.
+  Color? _chordColor(int index) {
+    if (!session.chordsActive) return null;
+    return switch (session.chordStateOf(index)) {
+      NoteState.hit => widget.colors.hit,
+      NoteState.missed => widget.colors.missed,
+      NoteState.pending => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final h = constraints.maxHeight, w = constraints.maxWidth;
       // Probe system height with a cheap layout of the right staff count.
-      final sysSpaces = ScoreLayout.topMargin + 4 + (score.staffCount == 2 ? ScoreLayout.staffGap + 4 : 0) + ScoreLayout.bottomMargin + ScorePainter.lineGap;
+      final sysSpaces = (_layout?.top ?? ScoreLayout.topFor(score)) + 4 + (score.staffCount == 2 ? ScoreLayout.staffGap + 4 : 0) + ScoreLayout.bottomMargin + ScorePainter.lineGap;
       final sp = (h / (3 * sysSpaces)).clamp(9.0, 16.0);
       final lineCount = math.max(1, (h / (sysSpaces * sp)).floor());
       final lineWidth = w / sp - ScorePainter.leftMargin - 1.0;
@@ -181,7 +236,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
             child: Stack(fit: StackFit.expand, children: [
               RepaintBoundary(
                 child: AnimatedBuilder(
-                  animation: Listenable.merge([session, _scroll]),
+                  animation: Listenable.merge([session, _scroll, ?widget.feedback?.listenable]),
                   builder: (context, _) => CustomPaint(
                     painter: ScorePainter(
                       layout: layout,
@@ -198,6 +253,10 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
                       fingers: widget.fingers,
                       showFingering: widget.showFingering,
                       fingerVisible: session.counts,
+                      timing: _timingOverlay(colors),
+                      dynamics: _dynamicsOverlay(colors),
+                      feedbackVersion: _feedbackVersion,
+                      chordColor: _chordColor,
                     ),
                   ),
                 ),

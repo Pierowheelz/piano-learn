@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import '../practice/feedback_settings.dart';
+import '../practice/performance.dart';
 import '../practice/practice_session.dart';
+import '../practice/timing.dart';
 import 'progress_store.dart';
 import 'run_record.dart';
 
@@ -8,6 +11,7 @@ import 'run_record.dart';
 typedef _Snap = ({
   PracticeMode mode,
   Hands hands,
+  bool chords, // chord practice
   int? loopStart,
   int? loopEnd,
   int hit,
@@ -16,11 +20,13 @@ typedef _Snap = ({
   int total,
   List<int> barErrors, // missed + wrong notes in each bar
   List<int> barJudged, // notes given any verdict in each bar
+  Map<int, NoteHit> hits, // how each hit was played (for the timing summary)
 });
 
 extension on _Snap {
   int get judged => hit + missed + wrong;
-  bool sameSettings(_Snap o) => mode == o.mode && hands == o.hands && loopStart == o.loopStart && loopEnd == o.loopEnd;
+  bool sameSettings(_Snap o) =>
+      mode == o.mode && hands == o.hands && chords == o.chords && loopStart == o.loopStart && loopEnd == o.loopEnd;
 }
 
 /// Watches a [PracticeSession] from the outside and saves each run to the
@@ -31,7 +37,8 @@ extension on _Snap {
 /// are reset (restart, or seeking back), when mode, hands or loop section
 /// change, and when the page closes. Pausing and carrying on is one run.
 class RunRecorder {
-  RunRecorder(this.session, {required this.songId, required this.store, this.trackBars = true, DateTime Function()? now})
+  RunRecorder(this.session,
+      {required this.songId, required this.store, this.trackBars = true, this.feedback, DateTime Function()? now})
       : _now = now ?? DateTime.now {
     _base = _snap();
     _mark = _now();
@@ -44,6 +51,9 @@ class RunRecorder {
 
   /// Whether to tally trouble per bar. Off when [songId] isn't one fixed score.
   final bool trackBars;
+
+  /// With timing feedback on, each Tempo run saves its timing summary.
+  final FeedbackSettings? feedback;
   final DateTime Function() _now;
 
   /// The session reports every hit, miss and key press, so a longer silence
@@ -72,16 +82,33 @@ class RunRecorder {
       barJudged[n.measure]++;
       if (state == NoteState.missed) barErrors[n.measure]++;
     }
+    if (s.chordsActive) {
+      for (final i in s.chordTargets) {
+        final state = s.chordStateOf(i);
+        if (state == NoteState.pending) continue;
+        final bar = s.score.chords[i].measure;
+        barJudged[bar]++;
+        if (state == NoteState.missed) barErrors[bar]++;
+      }
+    }
     for (final w in s.wrongNotes) {
       final bar = s.score.measureAt(w.tick.floor().clamp(0, s.score.length));
       barErrors[bar]++;
       barJudged[bar]++;
     }
+    final byId = {for (final n in s.score.notes) n.id: n};
     return (
       barErrors: barErrors,
       barJudged: barJudged,
+      // Same notes as the hit count: chosen hands, inside the play range.
+      hits: {
+        for (final h in s.performance.values)
+          if (s.counts(byId[h.id]!) && h.onset >= s.rangeStartTick && h.onset < s.rangeEndTick)
+            h.id: h,
+      },
       mode: s.mode,
       hands: s.hands,
+      chords: s.chordsActive,
       loopStart: section ? s.loopStart : null,
       loopEnd: section ? s.loopEnd : null,
       hit: stats.hit,
@@ -165,6 +192,10 @@ class RunRecorder {
         wrong: p.wrong - base.wrong,
         total: p.total,
         seconds: seconds,
+        timing: feedback != null && feedback!.timing.value && p.mode == PracticeMode.tempo
+            ? summarizeTiming(p.hits.values.where((h) => !base.hits.containsKey(h.id)), latency: feedback!.latencySeconds)
+            : null,
+        chords: p.chords,
       ),
       barErrors: trackBars ? barErrors : null,
       barsPlayed: trackBars ? barsPlayed : null,

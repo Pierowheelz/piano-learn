@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+import '../practice/dynamics_judge.dart' show DynamicsReport, DynamicsVerdict;
+import '../practice/performance.dart';
+import '../practice/timing.dart' show TimingVerdict, judgeTiming;
 import '../score/musicxml_parser.dart' show chordsOf;
 import '../score/score.dart';
 import 'glyphs.dart';
 import 'pitch.dart' as pitch;
 import 'score_layout.dart';
+
+part 'feedback_paint.dart';
 
 /// A key the player pressed that wasn't expected: drawn as a red dot.
 class WrongNote {
@@ -49,6 +54,10 @@ class ScorePainter extends CustomPainter {
     this.fingers = const {},
     this.showFingering = false,
     this.fingerVisible = _always,
+    this.timing,
+    this.dynamics,
+    this.feedbackVersion = 0,
+    this.chordColor,
   });
 
   static bool _always(ScoreNote _) => true;
@@ -67,6 +76,13 @@ class ScorePainter extends CustomPainter {
   final Map<int, int> fingers; // note id -> suggested finger, 1 = thumb
   final bool showFingering; // finger numbers on every note
   final bool Function(ScoreNote) fingerVisible; // false for the hand not being practised
+  final TimingOverlay? timing; // null: timing feedback off
+  final DynamicsOverlay? dynamics; // null: dynamics feedback off (marks not drawn)
+  final int feedbackVersion; // bump when the feedback settings change
+
+  /// Colour of chord symbol [index] in Score.chords (chord practice marks
+  /// played and missed changes); null = ink.
+  final Color? Function(int index)? chordColor;
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   static const double lineGap = 1.0; // spaces between systems
@@ -104,6 +120,8 @@ class ScorePainter extends CustomPainter {
       old.loop != loop ||
       old.labelsVersion != labelsVersion ||
       old.showFingering != showFingering ||
+      old.feedbackVersion != feedbackVersion ||
+      old.chordColor != chordColor ||
       !identical(old.fingers, fingers) ||
       old.style.ink != style.ink ||
       old.style.labelAccent != style.labelAccent;
@@ -139,7 +157,7 @@ class _SystemPainter {
     ..color = ink
     ..strokeWidth = math.max(1, sp * 0.11);
 
-  double staffTopY(int staff) => ScoreLayout.staffTop(staff);
+  double staffTopY(int staff) => p.layout.staffTop(staff);
   double get systemTop => staffTopY(0);
   double get systemBottom => staffTopY(score.staffCount - 1) + 4;
 
@@ -175,6 +193,68 @@ class _SystemPainter {
     _pedals();
     _markers();
     _wrongNotes();
+    if (p.timing != null || p.dynamics != null) paintFeedback();
+    _chordSymbols();
+  }
+
+  /// Chord symbols above the top staff, clear of the notes and stems below
+  /// them (the layout reserves the room) and of each other.
+  void _chordSymbols() {
+    final all = score.chords;
+    if (all.isEmpty) return;
+    final top = staffTopY(0);
+    final upper = chords.where((c) => c.n.staff == 0).toList();
+    var prevRight = -double.infinity;
+    for (var i = 0; i < all.length; i++) {
+      final c = all[i];
+      if (c.measure < line.first) continue;
+      if (c.measure > line.last) break;
+      final color = p.chordColor?.call(i) ?? ink;
+      final tp = _chordText(c, color);
+      final w = tp.width / sp;
+      final lm = line.measureAt(c.measure);
+      var x = math.max(lm.onsetX[c.tick] ?? line.xForTick(c.tick.toDouble()), lm.x + 0.4);
+      if (x < prevRight + 0.6) x = prevRight + 0.6; // never on top of the previous symbol
+      prevRight = x + w;
+      // Lift it over any notehead or up-stem underneath.
+      var bottom = top - ScoreLayout.chordLift;
+      for (final ch in upper) {
+        final hx = line.measureAt(ch.n.measure).onsetX[ch.n.onset]!;
+        if (hx + ScoreLayout.headWidth < x - 0.2 || hx > x + w + 0.2) continue;
+        final stemTop = ch.n.value.quarters < 4 && ch.up ? ch.tipY : double.infinity;
+        final headTop = ch.notes.map((n) => yFor(n.written.diatonic, 0, n.onset)).reduce(math.min) - 0.6;
+        bottom = math.min(bottom, math.min(stemTop, headTop) - 0.4);
+      }
+      bottom = math.max(bottom, ScoreLayout.chordTextHeight); // stay inside this system
+      tp.paint(canvas, Offset(X(x), Y(bottom) - tp.height));
+    }
+  }
+
+  static final _chordTexts = <(String, double, Color), TextPainter>{};
+
+  TextPainter _chordText(ChordSymbol c, Color color) {
+    if (_chordTexts.length > 400) {
+      for (final tp in _chordTexts.values) {
+        tp.dispose();
+      }
+      _chordTexts.clear();
+    }
+    return _chordTexts.putIfAbsent((c.label, sp, color), () {
+      final big = TextStyle(color: color, fontSize: sp * 1.75, fontWeight: FontWeight.w600, height: 1.0);
+      final small = big.copyWith(fontSize: sp * 1.35, fontWeight: FontWeight.w500);
+      return TextPainter(
+        text: TextSpan(children: [
+          if (c.noChord)
+            TextSpan(text: 'N.C.', style: small)
+          else ...[
+            TextSpan(text: c.root!.name, style: big),
+            if (c.suffix.isNotEmpty) TextSpan(text: c.suffix, style: small),
+            if (c.bass != null) TextSpan(text: '/${c.bass!.name}', style: big),
+          ],
+        ]),
+        textDirection: TextDirection.ltr,
+      )..layout();
+    });
   }
 
   /// The prepared chord a note belongs to (in this line).
@@ -1205,8 +1285,8 @@ class CursorPainter extends CustomPainter {
     final step = (layout.systemHeight + ScorePainter.lineGap) * sp;
     final y0 = (li - linePos) * step;
     final x = (ScorePainter.leftMargin + line.xForTick(t)) * sp;
-    final top = y0 + (ScoreLayout.staffTop(0) - 1.5) * sp;
-    final bottom = y0 + (ScoreLayout.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
+    final top = y0 + (layout.staffTop(0) - 1.5) * sp;
+    final bottom = y0 + (layout.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
     return Rect.fromLTRB(x - sp * 0.3, top, x + sp * 0.3, bottom);
   }
 

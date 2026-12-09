@@ -179,6 +179,11 @@ class MidiConnection extends ChangeNotifier {
   final Set<int> _echoed = {}; // echoed note-ons dropped; drop their note-offs too
   final Stopwatch _clock = Stopwatch()..start();
   static const _echoWindowMs = 100;
+  final _echoes = StreamController<int>.broadcast(sync: true);
+
+  /// Notes the piano sent straight back after the app played them (for
+  /// measuring the MIDI round trip; see latency_probe.dart).
+  Stream<int> get echoes => _echoes.stream;
 
   /// Plays (velocity 1..127) or releases (velocity 0) a note on the connected
   /// keyboard. Fire and forget: failures are logged, never thrown.
@@ -306,6 +311,7 @@ class MidiConnection extends ChangeNotifier {
       case NoteOnMessage(:final note, :final velocity) when velocity > 0:
         if (_isEcho(note)) {
           _echoed.add(note); // the piano repeating a note we sent, not a press
+          _echoes.add(note);
           return;
         }
         keyboard.noteOn(note, velocity);
@@ -325,6 +331,7 @@ class MidiConnection extends ChangeNotifier {
       s.cancel();
     }
     _midi.dispose();
+    _echoes.close();
     super.dispose();
   }
 }

@@ -2,6 +2,14 @@
 /// measures and notes are in the order they are played.
 library;
 
+import 'chord_symbol.dart';
+import 'difficulty.dart';
+import 'dynamics.dart';
+
+export 'dynamics.dart';
+
+export 'chord_symbol.dart' show ChordSymbol;
+
 /// Time unit: ticks. One quarter note = 960 ticks (divisible by 2, 3, 4, 5...).
 const int ticksPerQuarter = 960;
 
@@ -368,6 +376,9 @@ class Score {
     this.tuplets = const [],
     this.pedals = const [],
     this.markers = const [],
+    this.dynamics = const [],
+    this.hairpins = const [],
+    this.chords = const [],
   });
 
   final String title;
@@ -384,6 +395,11 @@ class Score {
   final List<Tuplet> tuplets;
   final List<PedalMark> pedals; // sustain pedal, sorted by start
   final List<ScoreMarker> markers; // segno, coda, D.C./D.S./Fine text
+  final List<DynamicMark> dynamics; // sorted by tick
+  final List<Hairpin> hairpins; // sorted by start
+
+  /// Chord symbols above the staff, sorted by tick (repeats unrolled).
+  final List<ChordSymbol> chords;
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
 
@@ -438,25 +454,8 @@ class Score {
     return minor ? '${minors[i]} minor' : '${majors[i]} major';
   }
 
-  /// Rough 1–5 difficulty from note density, chords, range and accidentals.
-  int get difficulty {
-    final playable = notes.where((n) => n.playable).toList();
-    if (playable.isEmpty || length == 0) return 1;
-    final seconds = secondsAt(length.toDouble());
-    final onsets = playable.map((n) => n.onset).toSet().length;
-    final onsetsPerSecond = onsets / seconds; // how fast things happen
-    final chordiness = playable.length / onsets; // avg notes per onset
-    final accidentals = playable.where((n) => n.pitch.alter != 0).length / playable.length;
-    final fifths = measures.first.fifths.abs();
-    final lowerStaff = playable.where((n) => n.staff == 1).length / playable.length;
-    final score = 1 +
-        (onsetsPerSecond - 1).clamp(0, 10) * 0.6 +
-        (chordiness - 1) * 0.5 +
-        accidentals * 3 +
-        fifths * 0.15 +
-        lowerStaff * 0.5;
-    return score.round().clamp(1, 5);
-  }
+  /// Estimated 1–5 difficulty from the notes (lib/score/difficulty.dart). Bundled songs use hand grades instead.
+  int get difficulty => estimateDifficulty(DifficultyFeatures.of(this));
 
   /// Wall-clock seconds at a tick at full tempo, honouring tempo changes.
   double secondsAt(double tick) {

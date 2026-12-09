@@ -7,12 +7,17 @@ import '../exercises/sight_reading.dart';
 import '../library/song_library.dart';
 import '../library/song_query.dart';
 import '../notation/score_view.dart';
+import '../practice/dynamics_judge.dart';
+import '../practice/feedback_settings.dart';
 import '../practice/practice_session.dart';
+import '../practice/timing.dart';
 import '../progress/run_recorder.dart';
 import '../score/fingering.dart';
 import '../score/score.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
+import 'keep_screen_on.dart';
+import 'practice_settings.dart';
 import 'song_progress.dart';
 import 'trouble_bar_strip.dart';
 import 'versions_menu.dart';
@@ -122,10 +127,13 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
         metronome: widget.services.metronome,
         sound: widget.services.sound,
         vsync: this,
-      )..playAlong = widget.services.playAlong;
+      )
+        ..playAlong = widget.services.playAlong
+        ..chordMode = widget.services.chordMode;
       // An exercise's best is for the hands it's written for, not a one-hand run of it.
       session.onFinished = (acc) {
         final offStaff = switch (session.hands) { Hands.both => -1, Hands.right => 1, Hands.left => 0 };
+        if (session.chordsActive) return; // chord practice has bests of its own, in the run history
         if (source.song != null || score.notes.every((n) => n.staff != offStaff)) source.onFinished?.call(acc);
       };
       // A new piece keeps the settings you were practising with.
@@ -142,7 +150,8 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
         _fingers = fingers;
         _session = session;
       });
-      _recorder = RunRecorder(session, songId: source.id, store: widget.services.progress, trackBars: source.barHistory);
+      _recorder = RunRecorder(session,
+          songId: source.id, store: widget.services.progress, trackBars: source.barHistory, feedback: widget.services.feedback);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -213,7 +222,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
     final session = _session;
     final song = _source.song;
     final canNext = _source.next != null;
-    return Scaffold(
+    return KeepScreenOn(child: Scaffold(
       appBar: AppBar(
         title: ListenableBuilder(listenable: widget.services.library, builder: (_, _) => _title()),
         actions: [
@@ -249,6 +258,18 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
               barLabel: session == null ? null : (i) => session.score.measures[i].number,
             ),
           ),
+          IconButton(
+            tooltip: 'Practice settings (timing and dynamics feedback)',
+            icon: const Icon(Icons.tune),
+            onPressed: () async {
+              // Calibration taps go to the keyboard too: keep them out of the run.
+              final s = _session;
+              if (s?.running ?? false) s!.pause(); // an armed run stays armed, just muted
+              s?.inputMuted = true;
+              await showPracticeSettings(context, widget.services);
+              s?.inputMuted = false;
+            },
+          ),
           ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
           const SizedBox(width: 16),
@@ -267,7 +288,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
                   songId: _source.id,
                   onNext: canNext ? _next : null,
                 ),
-    );
+    ));
   }
 }
 
@@ -308,9 +329,10 @@ class _PracticeBody extends StatelessWidget {
               child: Stack(fit: StackFit.expand, children: [
                 ValueListenableBuilder(
                   valueListenable: services.showFingering,
-                  builder: (context, show, _) => ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show),
+                  builder: (context, show, _) =>
+                      ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show, feedback: services.feedback),
                 ),
-                _Overlay(session: session, onNext: onNext),
+                _Overlay(session: session, feedback: services.feedback, onNext: onNext),
               ]),
             ),
           ),
@@ -409,6 +431,21 @@ class _Toolbar extends StatelessWidget {
                     : null,
               ),
             ],
+            if (s.hasChords) ...[
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.queue_music),
+                label: const Text('Chords'),
+                tooltip: s.hands == Hands.right && s.score.staffCount == 2
+                    ? 'Chord practice is for the left hand: pick Both hands or Left hand'
+                    : 'Left hand: play any voicing of the chord symbols instead of the written notes',
+                selected: s.chordMode,
+                onSelected: (on) {
+                  s.setChordMode(on);
+                  services.chordMode = on;
+                },
+              ),
+            ],
             gap,
             FilterChip(
               avatar: const Icon(Icons.timer_outlined),
@@ -490,20 +527,21 @@ class _Menu<T> extends StatelessWidget {
 
 /// Count-in numbers and the end-of-song result card.
 class _Overlay extends StatelessWidget {
-  const _Overlay({required this.session, this.onNext});
+  const _Overlay({required this.session, required this.feedback, this.onNext});
   final PracticeSession session;
+  final FeedbackSettings feedback;
   final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, feedback.listenable]),
       builder: (context, _) {
         final theme = Theme.of(context);
         if (session.state == SessionState.countIn && session.countInBeatsLeft > 0) {
           return IgnorePointer(
             child: Align(
-              alignment: const Alignment(0.9, -0.9),
+              alignment: const Alignment(0.95, 0.95), // bottom right: clear of the playing line and its chord symbols
               child: Text('${session.countInBeatsLeft}',
                   style: theme.textTheme.displayLarge?.copyWith(color: theme.colorScheme.primary)),
             ),
@@ -531,6 +569,10 @@ class _Overlay extends StatelessWidget {
                 Text('$pct%', style: theme.textTheme.displayMedium),
                 const SizedBox(height: 8),
                 Text('${s.hit} of ${s.total} notes correct · ${s.missed} missed · ${s.wrong} wrong'),
+                ...feedbackLines(session, feedback).map((l) => Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(l.text, style: l.muted ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant) : null),
+                    )),
                 const SizedBox(height: 20),
                 Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
                   if (onNext != null)
@@ -547,4 +589,23 @@ class _Overlay extends StatelessWidget {
       },
     );
   }
+}
+
+/// The result card's timing and dynamics lines; none with both switched off.
+List<({String text, bool muted})> feedbackLines(PracticeSession session, FeedbackSettings feedback) {
+  // The notes the card's score counts: this hand choice, inside the play range.
+  bool inRun(ScoreNote n) => session.counts(n) && n.onset >= session.rangeStartTick && n.onset < session.rangeEndTick;
+  final notes = {for (final n in session.score.notes) n.id: n};
+  final hits = session.performance.values.where((h) => inRun(notes[h.id]!));
+  final timing = feedback.timing.value && session.mode == PracticeMode.tempo
+      ? summarizeTiming(hits, latency: feedback.latencySeconds)
+      : null;
+  final dynamics = feedback.dynamics.value ? DynamicsJudge.of(session.score).judge(session.performance, inRun) : null;
+  return [
+    if (timing != null) ...[
+      (text: 'Timing: ${timing.countsText} · ${timing.typicalText}', muted: false),
+      if (feedback.latencyMs.value == 0) (text: 'Latency not calibrated yet: see Practice settings in the top bar.', muted: true),
+    ],
+    if (dynamics != null) ...[for (final l in dynamics.lines) (text: l, muted: false)],
+  ];
 }

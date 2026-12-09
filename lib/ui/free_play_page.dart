@@ -5,6 +5,7 @@ import '../app_services.dart';
 import '../notation/pitch.dart';
 import '../notation/staff_painter.dart';
 import 'connection_panel.dart';
+import 'keep_screen_on.dart';
 
 /// Blank grand staff showing whatever keys are pressed.
 class FreePlayPage extends StatelessWidget {
@@ -15,7 +16,7 @@ class FreePlayPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final kb = services.keyboard;
-    return Focus(
+    return KeepScreenOn(child: Focus(
       autofocus: true,
       onKeyEvent: (_, event) => computerKeyboardAsPiano(services, event),
       child: Scaffold(
@@ -54,12 +55,17 @@ class FreePlayPage extends StatelessWidget {
           },
         ),
       ),
-    );
+    ));
   }
 }
 
+/// How hard the computer keyboard "strikes" keys; digits 1–9 change it.
+int _testVelocity = 90;
+
 /// Lets you test without a piano: A S D F G H J K L ; = C4..E5 white keys,
-/// W E T Y U O P = black keys, Right Shift = sustain pedal.
+/// W E T Y U O P = black keys, Right Shift = sustain pedal, digits 1–9 =
+/// how hard the next keys are struck (1 very soft ... 9 very loud; for
+/// trying dynamics feedback).
 KeyEventResult computerKeyboardAsPiano(AppServices services, KeyEvent event) {
   const map = {
     'a': 60, 'w': 61, 's': 62, 'e': 63, 'd': 64, 'f': 65, 't': 66, 'g': 67,
@@ -72,8 +78,13 @@ KeyEventResult computerKeyboardAsPiano(AppServices services, KeyEvent event) {
     kb.pedal(down);
     return KeyEventResult.handled;
   }
+  final digit = int.tryParse(event.logicalKey.keyLabel);
+  if (digit != null && digit >= 1 && digit <= 9) {
+    if (down) _testVelocity = 14 * digit;
+    return KeyEventResult.handled;
+  }
   final note = map[event.logicalKey.keyLabel.toLowerCase()];
   if (note == null) return KeyEventResult.ignored;
-  down ? kb.noteOn(note, 90) : kb.noteOff(note);
+  down ? kb.noteOn(note, _testVelocity) : kb.noteOff(note);
   return KeyEventResult.handled;
 }

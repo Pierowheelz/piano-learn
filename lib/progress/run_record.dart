@@ -1,4 +1,5 @@
 import '../practice/practice_session.dart' show Hands, PracticeMode;
+import '../practice/timing.dart';
 
 /// One scored run of a song (or of a looped section of it), as saved in the
 /// run history. Immutable, like a plain readonly object in TS.
@@ -15,6 +16,8 @@ class RunRecord {
     required this.wrong,
     required this.total,
     required this.seconds,
+    this.timing,
+    this.chords = false,
   });
 
   final DateTime at; // when the run ended
@@ -25,6 +28,14 @@ class RunRecord {
   final int hit, missed, wrong;
   final int total; // notes in the range for the chosen hands
   final int seconds; // time spent playing
+
+  /// Early / on time / late, saved when timing feedback was on (Tempo mode).
+  /// Feedback only: it plays no part in [accuracy] or the bests.
+  final TimingSummary? timing;
+  /// Chord practice: the left hand played any voicing of the chord symbols
+  /// (scored per chord change), not the written notes. A different exercise,
+  /// so these runs have bests of their own.
+  final bool chords;
 
   bool get wholeSong => loopStart == null;
 
@@ -47,6 +58,8 @@ class RunRecord {
         if (loopStart != null) 'l': [loopStart, loopEnd],
         'n': [hit, missed, wrong, total],
         'd': seconds,
+        if (timing != null) 'tm': timing!.toJson(),
+        if (chords) 'c': 1,
       };
 
   static RunRecord fromJson(Map<String, dynamic> j) {
@@ -64,6 +77,8 @@ class RunRecord {
       wrong: n[2],
       total: n[3],
       seconds: j['d'] as int? ?? 0,
+      timing: TimingSummary.fromJson(j['tm']),
+      chords: j['c'] == 1,
     );
   }
 }
@@ -74,10 +89,11 @@ const minJudgedNotes = 4;
 /// The best complete whole-song run for one combination of settings.
 typedef SettingBest = ({RunRecord best, int runs});
 
-String _settingKey(RunRecord r) => '${r.mode.name}|${r.hands.name}|${(r.speed * 100).round()}';
+String _settingKey(RunRecord r) => '${r.mode.name}|${r.hands.name}|${(r.speed * 100).round()}${r.chords ? '|chords' : ''}';
 
-/// Best complete whole-song run per speed, mode and hands: fastest first, then
-/// Tempo before Wait, then both hands before one. Stopped and looped runs
+/// Best complete whole-song run per speed, mode, hands and chord practice:
+/// fastest first, then Tempo before Wait, then both hands before one, then
+/// written notes before chords. Stopped and looped runs
 /// don't count: they say nothing about playing the piece through.
 List<SettingBest> bestBySetting(Iterable<RunRecord> runs) {
   final groups = <String, SettingBest>{};
@@ -94,7 +110,8 @@ List<SettingBest> bestBySetting(Iterable<RunRecord> runs) {
       final x = a.best, y = b.best;
       if (x.speed != y.speed) return y.speed.compareTo(x.speed);
       if (x.mode != y.mode) return x.mode.index.compareTo(y.mode.index);
-      return x.hands.index.compareTo(y.hands.index);
+      if (x.hands != y.hands) return x.hands.index.compareTo(y.hands.index);
+      return (x.chords ? 1 : 0) - (y.chords ? 1 : 0);
     });
 }
 

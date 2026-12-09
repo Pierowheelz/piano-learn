@@ -9,6 +9,8 @@ import '../notation/score_painter.dart' show WrongNote;
 import '../score/score.dart';
 import 'metronome.dart';
 import 'note_output.dart';
+import 'performance.dart';
+import 'timing.dart' show onTimeWindow;
 
 /// [listen]: the app plays the song itself (on [PracticeSession.sound]), no scoring.
 enum PracticeMode { tempo, wait, listen }
@@ -31,7 +33,8 @@ class PracticeSession extends ChangeNotifier {
     required this.metronome,
     this.sound,
     required TickerProvider vsync,
-  }) {
+    int Function()? clockMicros,
+  }) : _clockMicros = clockMicros ?? _stopwatch() {
     _ticker = vsync.createTicker(_onFrame);
     _pressSub = keyboard.presses.listen(_onPress);
     loopEnd = score.measures.length - 1;
@@ -58,8 +61,15 @@ class PracticeSession extends ChangeNotifier {
   Hands hands = Hands.both;
   bool metronomeOn = false;
 
+  /// Key presses are ignored (e.g. while latency calibration takes taps).
+  bool inputMuted = false;
+
   /// Tempo and wait modes: the app plays the other hand while you practise one.
   bool playAlong = true;
+
+  /// Chord practice: your left hand may play any voicing of the chord symbols
+  /// instead of the written notes. Takes effect when [chordsActive].
+  bool chordMode = false;
   bool loopOn = false;
   int loopStart = 0;
   late int loopEnd;
@@ -85,22 +95,160 @@ class PracticeSession extends ChangeNotifier {
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
 
+  /// How each hit was played (velocity, and in Tempo mode how early or late).
+  /// Feedback only: it never changes what counts as a hit.
+  final PerformanceLog performance = PerformanceLog();
+
+  // A monotonic clock, so a key press is timed against when it happened rather
+  // than against the playhead of the last frame (up to ~16 ms stale).
+  final int Function() _clockMicros;
+  int _tickAtMicros = 0; // clock time of the last frame's playhead update
+
+  static int Function() _stopwatch() {
+    final w = Stopwatch()..start();
+    return () => w.elapsedMicroseconds;
+  }
+
   // --- Queries ------------------------------------------------------------
 
   NoteState stateOf(ScoreNote n) => _states[n.tieRoot.id] ?? NoteState.pending;
 
   bool counts(ScoreNote n) =>
-      score.staffCount == 1 ||
-      hands == Hands.both ||
-      (hands == Hands.right && n.staff == 0) ||
-      (hands == Hands.left && n.staff == 1);
+      !_freed(n) &&
+      (score.staffCount == 1 ||
+          hands == Hands.both ||
+          (hands == Hands.right && n.staff == 0) ||
+          (hands == Hands.left && n.staff == 1));
+
+  // --- Chord practice -------------------------------------------------------
+
+  /// Whether the score has chord symbols to practise (offer chord mode).
+  bool get hasChords => _targets.isNotEmpty;
+
+  /// Chord mode is on and applies: there are chords, you're playing (not
+  /// listening) and the left hand is yours (both hands, or left hand only).
+  bool get chordsActive =>
+      chordMode && hasChords && mode != PracticeMode.listen && (score.staffCount == 1 || hands != Hands.right);
+
+  /// Written left-hand notes chord practice frees you from: not scored, not
+  /// played along, drawn faded.
+  bool _freed(ScoreNote n) => score.staffCount == 2 && n.staff == 1 && chordsActive;
+
+  /// Indexes into [Score.chords] of the chord changes scored in chord mode (not "N.C.").
+  late final List<int> chordTargets = [for (var i = 0; i < score.chords.length; i++) if (!score.chords[i].noChord) i];
+  List<int> get _targets => chordTargets;
+
+  /// Result of chord change [index] (into [Score.chords]).
+  NoteState chordStateOf(int index) => _chordStates[index] ?? NoteState.pending;
+
+  final Map<int, NoteState> _chordStates = {};
+  final Map<int, Set<int>> _chordKeys = {}; // chord index -> chord tones struck for it
+  int _chordMissIdx = 0; // tempo mode: next chord target to check for a miss (into [_targets])
+  int _chordWaitIdx = 0; // wait mode: first chord target not yet played (into [_targets])
+
+  /// Tick where chord [i] gives way to the next chord symbol (or the end).
+  int _chordEnd(int i) => i + 1 < score.chords.length ? score.chords[i + 1].tick : score.length;
+
+  /// The lowest melody note sounding during chord [i]: with the melody scored
+  /// too, only keys below it count towards the chord (that's the left hand).
+  late final List<int> _melodyLow = [
+    for (var i = 0; i < score.chords.length; i++)
+      score.notes
+          .where((n) => n.staff == 0 && n.onset < _chordEnd(i) && n.end > score.chords[i].tick)
+          .fold(128, (lo, n) => math.min(lo, n.midi)),
+  ];
+
+  int _splitFor(int i) => score.staffCount == 2 && hands == Hands.left ? 128 : _melodyLow[i];
+
+  /// Tempo mode: the last tick a voicing for chord [i] is accepted, a beat
+  /// after the change at most (or until just before the next one).
+  double _chordWindowEnd(int i, double early, double late) {
+    final c = score.chords[i];
+    final beat = score.measures[c.measure].beatTicks;
+    final end = math.max(c.tick + late, math.min(c.tick + beat.toDouble(), _chordEnd(i) - early));
+    return math.min(end, rangeEndTick + late);
+  }
+
+  /// The chord sounding at [t] (the last symbol at or before it), if any.
+  ChordSymbol? _chordAt(double t) {
+    ChordSymbol? at;
+    for (final c in score.chords) {
+      if (c.tick > t) break;
+      at = c;
+    }
+    return at;
+  }
+
+  /// Wait mode: the next chord change still to play, if chord mode applies.
+  int? get _pendingChord => chordsActive && _chordWaitIdx < _targets.length ? _targets[_chordWaitIdx] : null;
+
+  /// Records chord tone [midi] towards chord [i]; true once it's enough of
+  /// the chord (keys still held from before count too: common tones).
+  bool _addChordKey(int i, int midi) {
+    final split = _splitFor(i);
+    final keys = (_chordKeys[i] ??= {})..add(midi);
+    final held = keyboard.held.keys.where((k) => k < split);
+    if (!score.chords[i].satisfiedBy({...keys, ...held})) return false;
+    _chordStates[i] = NoteState.hit;
+    return true;
+  }
+
+  /// A key press in chord mode that matched no melody note. Returns false if
+  /// it's a wrong note: not a tone of the chord being played.
+  bool _chordPress(int midi, double t, double early, double late) {
+    if (mode == PracticeMode.wait) {
+      final i = _pendingChord;
+      final target = _waitTarget();
+      // Before the playhead gets there, a tone the sounding chord shares with
+      // the next one is a re-strike of the sounding chord, not playing ahead.
+      final restrike = i != null && score.chords[i].tick > t + early && (_chordAt(t)?.contains(midi) ?? false);
+      if (i != null && score.chords[i].tick == target && score.chords[i].contains(midi) && !restrike) {
+        if (midi < _splitFor(i) && _addChordKey(i, midi)) {
+          _advanceWait();
+          final onset = score.chords[i].tick;
+          if (onset > tick.value) {
+            tick.value = onset.toDouble(); // follow the player
+            _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
+            _soundIdx = math.max(_soundIdx, _firstFrom(tick.value));
+          }
+          if (_waitTarget() != onset) _sound(onset + 1.0); // the app's notes at this change join in
+        }
+        return true;
+      }
+    } else {
+      int? best; // the open change nearest in time, as for melody notes
+      for (var k = _chordMissIdx; k < _targets.length; k++) {
+        final i = _targets[k];
+        final c = score.chords[i];
+        if (c.tick > t + early || c.tick >= rangeEndTick) break;
+        if (_chordStates[i] == NoteState.missed || t > _chordWindowEnd(i, early, late)) continue;
+        if (!c.contains(midi) || midi >= _splitFor(i)) continue;
+        if (best == null || (c.tick - t).abs() < (score.chords[best].tick - t).abs()) best = i;
+      }
+      if (best != null) {
+        if (_chordStates[best] == null) _addChordKey(best, midi); // else a re-strike of a played change
+        return true;
+      }
+    }
+    // Re-striking or filling in the chord that's sounding is fine (in wait
+    // mode, so is the one the playhead is heading for).
+    if ((_chordAt(t)?.contains(midi) ?? false) || (_chordAt(t + early)?.contains(midi) ?? false)) return true;
+    final target = mode == PracticeMode.wait ? _waitTarget() : null;
+    return target != null && (_chordAt(target)?.contains(midi) ?? false);
+  }
+
+  /// Wait mode, or tempo mode armed: whether [midi] starts the chord the run begins with.
+  bool _startsChord(int midi) {
+    final i = _pendingChord;
+    return i != null && score.chords[i].tick == _waitTarget() && score.chords[i].contains(midi) && midi < _splitFor(i);
+  }
 
   /// Play along only matters with one hand chosen on a two-staff score.
   bool get canPlayAlong => score.staffCount == 2 && hands != Hands.both && mode != PracticeMode.listen;
 
   /// The app sounds this note itself: every practised note in listen mode,
   /// the other hand's notes when playing along.
-  bool _sounds(ScoreNote n) => mode == PracticeMode.listen ? counts(n) : playAlong && !counts(n);
+  bool _sounds(ScoreNote n) => mode == PracticeMode.listen ? counts(n) : playAlong && !counts(n) && !_freed(n);
 
   int get rangeStartTick => loopOn ? score.measures[loopStart].start : 0;
   int get rangeEndTick => loopOn ? score.measures[loopEnd].end : score.length;
@@ -118,6 +266,20 @@ class PracticeSession extends ChangeNotifier {
         case NoteState.missed:
           missed++;
         default:
+      }
+    }
+    if (chordsActive) {
+      for (final i in _targets) {
+        final c = score.chords[i];
+        if (c.tick < rangeStartTick || c.tick >= rangeEndTick) continue;
+        total++;
+        switch (_chordStates[i]) {
+          case NoteState.hit:
+            hit++;
+          case NoteState.missed:
+            missed++;
+          default:
+        }
       }
     }
     return (hit: hit, missed: missed, total: total, wrong: wrongNotes.length);
@@ -159,6 +321,7 @@ class PracticeSession extends ChangeNotifier {
       _clickedUpTo = tick.value - 0.5;
     }
     _lastFrame = null;
+    _tickAtMicros = _clockMicros();
     if (!_ticker.isActive) _ticker.start();
     notifyListeners();
   }
@@ -210,12 +373,24 @@ class PracticeSession extends ChangeNotifier {
 
   void setHands(Hands h) {
     if (h == hands) return;
+    final chords = chordsActive;
     hands = h;
     _releaseAll(); // the other hand may now be yours
     _syncWait();
     if (playAlong && canPlayAlong) _prepareSound(); // warm up now, or the first notes come out silent
     version++;
+    if (chordsActive != chords) return restart(); // chord scoring on or off: as in [setChordMode]
     notifyListeners();
+  }
+
+  void setChordMode(bool on) {
+    final was = chordsActive;
+    chordMode = on;
+    if (chordsActive != was) {
+      restart(); // a different exercise: start the attempt again rather than mix the two
+    } else {
+      notifyListeners();
+    }
   }
 
   void setPlayAlong(bool on) {
@@ -247,7 +422,10 @@ class PracticeSession extends ChangeNotifier {
     tick.value = t;
     _clickedUpTo = t - 0.5;
     _states.removeWhere((id, _) => score.notes[_indexOfId(id)].onset >= t);
+    performance.dropFrom(t);
     wrongNotes.removeWhere((w) => w.tick >= t);
+    _chordStates.removeWhere((i, _) => score.chords[i].tick >= t);
+    _chordKeys.removeWhere((i, _) => score.chords[i].tick >= t);
     _syncPointers();
     version++;
   }
@@ -263,12 +441,19 @@ class PracticeSession extends ChangeNotifier {
 
   void _syncPointers() {
     _missIdx = _soundIdx = _firstFrom(tick.value);
+    _chordMissIdx = _firstChordFrom(tick.value);
     _syncWait();
   }
 
   void _syncWait() {
     _waitIdx = _firstFrom(tick.value);
+    _chordWaitIdx = _firstChordFrom(tick.value);
     _advanceWait();
+  }
+
+  int _firstChordFrom(double t) {
+    final k = _targets.indexWhere((i) => score.chords[i].tick >= t);
+    return k < 0 ? _targets.length : k;
   }
 
   void _beginCountIn() {
@@ -290,6 +475,7 @@ class PracticeSession extends ChangeNotifier {
   void _onFrame(Duration elapsed) {
     final last = _lastFrame;
     _lastFrame = elapsed;
+    _tickAtMicros = _clockMicros();
     if (last == null) return;
     final dt = math.min(0.1, (elapsed - last).inMicroseconds / 1e6);
     final rate = _ticksPerSecond;
@@ -369,21 +555,39 @@ class PracticeSession extends ChangeNotifier {
         changed = true;
       }
     }
+    if (chordsActive) {
+      final early = _earlySeconds * _ticksPerSecond;
+      while (_chordMissIdx < _targets.length) {
+        final i = _targets[_chordMissIdx];
+        if (score.chords[i].tick >= rangeEndTick || _chordWindowEnd(i, early, late) > t) break;
+        _chordMissIdx++;
+        if (_chordStates[i] == null && score.chords[i].tick >= rangeStartTick) {
+          _chordStates[i] = NoteState.missed;
+          changed = true;
+        }
+      }
+    }
     if (changed) {
       version++;
       notifyListeners();
     }
   }
 
-  /// Wait mode: onset of the next chord still needing presses.
+  /// Wait mode: onset of the next chord still needing presses (or, in
+  /// chord mode, of the next chord change still to play, if that's sooner).
   double? _waitTarget() {
-    if (_waitIdx >= _playable.length) return null;
-    final onset = _playable[_waitIdx].onset;
-    return onset < rangeEndTick ? onset.toDouble() : null;
+    int? onset = _waitIdx < _playable.length ? _playable[_waitIdx].onset : null;
+    final c = _pendingChord;
+    if (c != null && (onset == null || score.chords[c].tick < onset)) onset = score.chords[c].tick;
+    return onset != null && onset < rangeEndTick ? onset.toDouble() : null;
   }
 
   /// The chord wait mode is waiting on, if it lies inside the play range.
-  List<ScoreNote> get _waitGroup => _waitTarget() == null ? const [] : _group(_waitIdx);
+  List<ScoreNote> get _waitGroup {
+    final target = _waitTarget();
+    if (target == null || _waitIdx >= _playable.length || _playable[_waitIdx].onset != target) return const [];
+    return _group(_waitIdx);
+  }
 
   List<ScoreNote> _group(int from) {
     if (from >= _playable.length) return const [];
@@ -394,31 +598,39 @@ class PracticeSession extends ChangeNotifier {
   void _advanceWait() {
     while (_waitIdx < _playable.length) {
       final g = _group(_waitIdx);
-      if (g.any((n) => counts(n) && _states[n.id] != NoteState.hit)) return;
+      if (g.any((n) => counts(n) && _states[n.id] != NoteState.hit)) break;
       _waitIdx += g.length;
+    }
+    while (_chordWaitIdx < _targets.length && _chordStates[_targets[_chordWaitIdx]] == NoteState.hit) {
+      _chordWaitIdx++;
     }
   }
 
   void _onPress(int midi) {
-    if (state == SessionState.finished || mode == PracticeMode.listen) return;
+    if (state == SessionState.finished || mode == PracticeMode.listen || inputMuted) return;
+    // Where the playhead really was at this press (timing feedback only).
+    final pressTick = running
+        ? tick.value + math.min(0.1, (_clockMicros() - _tickAtMicros) / 1e6) * _ticksPerSecond
+        : null; // armed: this press starts the run, so it is on time by definition
     if (state == SessionState.armed) {
       // Tempo mode starts right at the first expected note.
       final g = _waitGroup;
-      if (!g.any((n) => n.midi == midi && counts(n) && _states[n.id] == null)) return;
-      tick.value = g.first.onset.toDouble();
+      if (!g.any((n) => n.midi == midi && counts(n) && _states[n.id] == null) && !_startsChord(midi)) return;
+      tick.value = _waitTarget()!;
       _clickedUpTo = tick.value - 0.5;
       _soundIdx = _firstFrom(tick.value); // the other hand joins here, not from the start
       _sound(tick.value + 1); // ...and in time with this note
       state = SessionState.playing;
       _clickBeats(tick.value); // click with the note, not a frame later
       _lastFrame = null;
+      _tickAtMicros = _clockMicros();
       if (!_ticker.isActive) _ticker.start();
     }
     if (state == SessionState.stopped) {
       // Wait mode starts as soon as you play the first expected note.
       if (mode != PracticeMode.wait) return;
       if (tick.value < rangeStartTick || tick.value >= rangeEndTick) _resetFrom(rangeStartTick.toDouble()); // as play()
-      if (!_waitGroup.any((n) => n.midi == midi && counts(n))) return;
+      if (!_waitGroup.any((n) => n.midi == midi && counts(n)) && !_startsChord(midi)) return;
       play();
     }
     final rate = _ticksPerSecond;
@@ -448,7 +660,10 @@ class PracticeSession extends ChangeNotifier {
     if (match != null) {
       // One key press sounds every voice that shares this pitch and onset.
       for (final n in _playable) {
-        if (n.onset == match.onset && n.midi == midi && counts(n)) _states[n.id] = NoteState.hit;
+        if (n.onset == match.onset && n.midi == midi && counts(n)) {
+          _states[n.id] = NoteState.hit;
+          _logHit(n, midi, mode == PracticeMode.tempo ? pressTick : null, rate);
+        }
       }
       if (mode == PracticeMode.wait) {
         _advanceWait();
@@ -462,12 +677,27 @@ class PracticeSession extends ChangeNotifier {
         // Chord complete: the other hand's notes at this onset sound with it.
         if (_waitTarget() != match.onset) _sound(match.onset + 1.0);
       }
+    } else if (chordsActive && _chordPress(midi, t, early, late)) {
+      // A chord tone: counted towards the chord change, or a free re-strike.
     } else if (t >= rangeStartTick && t < rangeEndTick) {
       wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi));
       if (wrongNotes.length > 300) wrongNotes.removeAt(0);
     }
     version++;
     notifyListeners();
+  }
+
+  void _logHit(ScoreNote n, int midi, double? pressTick, double rate) {
+    // At the note's own tempo, not the playhead's (they differ across a tempo change).
+    final beat = score.measures[n.measure].beatTicks / (score.tempoAt(n.onset) / 60 * ticksPerQuarter * speed);
+    performance.record(NoteHit(
+      id: n.id,
+      onset: n.onset,
+      staff: n.staff,
+      velocity: keyboard.velocityOf(midi) ?? 64,
+      offset: pressTick == null ? null : (pressTick - n.onset) / rate,
+      window: onTimeWindow(beat),
+    ));
   }
 
   void _prepareSound() {
