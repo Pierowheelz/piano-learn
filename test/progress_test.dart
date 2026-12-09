@@ -12,6 +12,8 @@ import 'package:piano_learn/progress/run_recorder.dart';
 import 'package:piano_learn/progress/trouble.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
 
+import 'press_clock.dart';
+
 RunRecord run({
   int minute = 0,
   PracticeMode mode = PracticeMode.tempo,
@@ -230,7 +232,7 @@ void main() {
     ({PracticeSession session, KeyboardState kb, ProgressStore store, RunRecorder recorder, void Function(int) wait}) setUpRun() {
       final kb = KeyboardState();
       final score = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
-      final session = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync())
+      final session = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: pressClock(kb))
         ..setMode(PracticeMode.wait)
         ..setHands(Hands.right);
       var now = DateTime(2026, 12, 9, 18);

@@ -96,6 +96,14 @@ class PracticeSession extends ChangeNotifier {
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
 
+  // Wait mode: a press for the next chord this soon after the last one was
+  // completed is a finger catching two keys, not the next note. The window is
+  // a quarter of the written gap between the two, 40 ms at most, so fast runs
+  // still register.
+  static const _smudgeSeconds = 0.04, _smudgeFraction = 0.25;
+  int? _waitDoneMicros; // clock time of the press that completed the last chord
+  int _waitDoneOnset = 0; // ...and that chord's onset
+
   /// How each hit was played (velocity, and in Tempo mode how early or late).
   /// Feedback only: it never changes what counts as a hit.
   final PerformanceLog performance = PerformanceLog();
@@ -440,6 +448,7 @@ class PracticeSession extends ChangeNotifier {
     wrongNotes.removeWhere((w) => w.tick >= t);
     _chordStates.removeWhere((i, _) => score.chords[i].tick >= t);
     _chordKeys.removeWhere((i, _) => score.chords[i].tick >= t);
+    _waitDoneMicros = null;
     _syncPointers();
     version++;
   }
@@ -625,6 +634,7 @@ class PracticeSession extends ChangeNotifier {
 
   void _onPress(int midi) {
     if (state == SessionState.finished || mode == PracticeMode.listen || inputMuted) return;
+    final now = _clockMicros(); // when the press arrived, before any of the work below
     // Where the playhead really was at this press (timing feedback only).
     final pressTick = running
         ? tick.value + math.min(0.1, (_clockMicros() - _tickAtMicros) / 1e6) * _ticksPerSecond
@@ -655,10 +665,17 @@ class PracticeSession extends ChangeNotifier {
     final early = _earlySeconds * rate, late = _lateSeconds * rate;
 
     ScoreNote? match;
+    var smudge = false;
     if (mode == PracticeMode.wait) {
       match = _waitGroup.where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
       if (match == null && _waitGroup.any((n) => n.midi == midi && _states[n.id] == NoteState.hit)) {
         return; // re-striking a note already played
+      }
+      final done = _waitDoneMicros;
+      if (match != null && done != null) {
+        final gap = (match.onset - _waitDoneOnset) / rate; // seconds, as written
+        smudge = (now - done) / 1e6 < math.min(_smudgeSeconds, _smudgeFraction * gap);
+        if (smudge) match = null; // a wrong note: play it again to move on
       }
     }
     if (match == null && mode == PracticeMode.tempo) {
@@ -683,7 +700,12 @@ class PracticeSession extends ChangeNotifier {
         }
       }
       if (mode == PracticeMode.wait) {
+        final from = _waitIdx;
         _advanceWait();
+        if (_waitIdx != from) {
+          _waitDoneMicros = now;
+          _waitDoneOnset = match.onset;
+        }
         if (match.onset > tick.value) {
           tick.value = match.onset.toDouble(); // follow the player
           _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
@@ -694,7 +716,7 @@ class PracticeSession extends ChangeNotifier {
         // Chord complete: the other hand's notes at this onset sound with it.
         if (_waitTarget() != match.onset) _sound(match.onset + 1.0);
       }
-    } else if (chordsActive && _chordPress(midi, t, early, late)) {
+    } else if (!smudge && chordsActive && _chordPress(midi, t, early, late)) {
       // A chord tone: counted towards the chord change, or a free re-strike.
     } else if (t >= rangeStartTick && t < rangeEndTick) {
       wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi, _clockMicros()));

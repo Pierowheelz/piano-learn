@@ -20,6 +20,8 @@ import 'package:piano_learn/score/musicxml_parser.dart';
 import 'package:piano_learn/score/score.dart';
 import 'package:piano_learn/ui/play_page.dart' show feedbackLines;
 
+import 'press_clock.dart';
+
 /// A one-staff score at 120 bpm: [bars] of four quarter notes, C D E F.
 /// [directions] maps a bar index to direction XML placed at its start.
 Score quarters({int bars = 2, Map<int, String> directions = const {}, Map<int, String> mid = const {}}) {
@@ -138,7 +140,7 @@ void main() {
   testWidgets('wait mode records velocity but no timing', (tester) async {
     final score = quarters();
     final kb = KeyboardState();
-    final s = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync());
+    final s = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: pressClock(kb));
     s.setMode(PracticeMode.wait);
     kb.noteOn(60, 70);
     kb.noteOn(62, 80);

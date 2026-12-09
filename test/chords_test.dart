@@ -14,6 +14,8 @@ import 'package:piano_learn/score/musicxml_parser.dart';
 import 'package:piano_learn/score/score.dart';
 import 'package:xml/xml.dart';
 
+import 'press_clock.dart';
+
 /// A small lead sheet: melody on top, a written triad below, chord symbols,
 /// and a repeat with first and second endings.
 ///   |: C (E5)  G7 (D5) | 1. Am7 (C5) :| 2. F/A on beat 2 (C5) |
@@ -163,7 +165,7 @@ void main() {
     setUp(() {
       kb = KeyboardState();
       sound = _Sound();
-      s = PracticeSession(score: leadSheet(), keyboard: kb, metronome: Metronome(), sound: sound, vsync: const TestVSync());
+      s = PracticeSession(score: leadSheet(), keyboard: kb, metronome: Metronome(), sound: sound, vsync: const TestVSync(), clockMicros: pressClock(kb));
     });
     void press(int midi) {
       kb.noteOn(midi, 80);
@@ -293,7 +295,7 @@ void main() {
         for (final hands in [Hands.both, Hands.left]) {
           final kb = KeyboardState();
           final score = parseScoreBytes(File('assets/catalogue/church/$name.musicxml').readAsBytesSync());
-          final song = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync())
+          final song = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: pressClock(kb))
             ..setHands(hands)
             ..setMode(PracticeMode.wait)
             ..setChordMode(true);

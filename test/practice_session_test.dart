@@ -10,6 +10,8 @@ import 'package:piano_learn/practice/practice_session.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
 import 'package:piano_learn/score/score.dart';
 
+import 'press_clock.dart';
+
 void main() {
   testWidgets('tempo mode: first tap arms, the first note played starts the run there', (tester) async {
     final kb = KeyboardState();
@@ -67,6 +69,38 @@ void main() {
     expect(recorded, isFalse);
     s.dispose();
   });
+  testWidgets('wait mode: the next note pressed along with this one is a wrong note, not played ahead', (tester) async {
+    // C4 D4 quarters, then E4 F4 sixteenths, at 120 bpm.
+    String n(String step, int dur, String type) =>
+        '<note><pitch><step>$step</step><octave>4</octave></pitch><duration>$dur</duration><type>$type</type></note>';
+    final score = parseMusicXml('<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">'
+        '<measure number="1"><attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+        '<sound tempo="120"/>${n('C', 4, 'quarter')}${n('D', 4, 'quarter')}${n('E', 1, '16th')}${n('F', 1, '16th')}'
+        '${n('G', 2, 'eighth')}${n('A', 4, 'quarter')}</measure></part></score-partwise>');
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: () => us)
+      ..setMode(PracticeMode.wait);
+    final d4 = score.notes[1], f4 = score.notes[3];
+
+    kb.noteOn(60, 80);
+    us += 35000;
+    kb.noteOn(62, 30); // D, 35 ms after C: the same finger caught it
+    expect((s.stateOf(d4), s.wrongNotes.single.midi, s.tick.value), (NoteState.pending, 62, 0.0));
+    us += 400000;
+    kb.noteOn(62, 80); // played on its own, it counts
+    expect(s.stateOf(d4), NoteState.hit);
+
+    // Fast notes may follow that closely: sixteenths here are 125 ms apart.
+    us += 400000;
+    kb.noteOn(64, 80);
+    us += 35000;
+    kb.noteOn(65, 80);
+    expect(s.stateOf(f4), NoteState.hit);
+    expect(s.wrongNotes.length, 1);
+    s.dispose();
+  });
+
   testWidgets('listen mode holds the playhead until the piano samples are ready', (tester) async {
     final score = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
     final loaded = Completer<void>();
@@ -90,7 +124,8 @@ void main() {
     setUp(() {
       kb = KeyboardState();
       sound = _FakeSound();
-      s = PracticeSession(score: _twoHands(), keyboard: kb, metronome: Metronome(), sound: sound, vsync: const TestVSync())
+      s = PracticeSession(
+          score: _twoHands(), keyboard: kb, metronome: Metronome(), sound: sound, vsync: const TestVSync(), clockMicros: pressClock(kb))
         ..setHands(Hands.right);
     });
     // Each test disposes `s` in its own body: the ticker must be gone before the test ends.
