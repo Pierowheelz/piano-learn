@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The practice screen's "Advanced" options, remembered in shared
+/// The feedback options in the practice screen's settings panel, remembered in shared
 /// preferences. Each is a [ValueNotifier] (an observable value: widgets
 /// listening to it rebuild when it changes).
 ///

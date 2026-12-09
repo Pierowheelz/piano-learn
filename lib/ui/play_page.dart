@@ -259,7 +259,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
             ),
           ),
           IconButton(
-            tooltip: 'Practice settings (timing and dynamics feedback)',
+            tooltip: 'Practice settings (fingering, timing and dynamics feedback)',
             icon: const Icon(Icons.tune),
             onPressed: () async {
               // Calibration taps go to the keyboard too: keep them out of the run.
@@ -354,7 +354,7 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([session, services.showFingering]),
+      listenable: session,
       builder: (context, _) {
         final s = session;
         final stats = s.stats;
@@ -463,14 +463,6 @@ class _Toolbar extends StatelessWidget {
               tooltip: 'Repeat a section (drag the handles on the bar strip)',
               selected: s.loopOn,
               onSelected: (on) => s.setLoop(on: on),
-            ),
-            gap,
-            FilterChip(
-              avatar: const Icon(Icons.pin_outlined),
-              label: const Text('Fingering'),
-              tooltip: 'Show suggested finger numbers (1 = thumb)',
-              selected: services.showFingering.value,
-              onSelected: services.setShowFingering,
             ),
             if (s.mode != PracticeMode.listen) ...[
               const SizedBox(width: 24),

@@ -9,8 +9,9 @@ import '../practice/feedback_settings.dart';
 import '../practice/timing.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
 
-/// The play page's "Advanced" panel: timing and dynamics feedback switches
-/// and the input latency. Changes apply straight away and are remembered.
+/// The play page's settings panel: things you set once rather than per song.
+/// Suggested fingering, the timing and dynamics feedback switches and the
+/// input latency. Changes apply straight away and are remembered.
 Future<void> showPracticeSettings(BuildContext context, AppServices services) => showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -31,8 +32,16 @@ class _SettingsBody extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return ListenableBuilder(
-      listenable: Listenable.merge([fb.listenable, services.midi]),
+      listenable: Listenable.merge([fb.listenable, services.midi, services.showFingering]),
       builder: (context, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Suggested fingering'),
+          subtitle: const Text('A finger number on every note (1 = thumb). Tapping a note shows its name and finger either way.'),
+          value: services.showFingering.value,
+          onChanged: services.setShowFingering,
+        ),
+        const Divider(height: 24),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Timing feedback'),

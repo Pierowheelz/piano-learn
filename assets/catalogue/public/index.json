@@ -225,7 +225,7 @@
   ],
   "keyName": "E♭ major",
   "difficulty": 3,
-  "measures": 36
+  "measures": 53
  },
  {
   "id": "cat:public/coventry_carol.mxl",
@@ -957,7 +957,7 @@
   ],
   "keyName": "F major",
   "difficulty": 2,
-  "measures": 16
+  "measures": 24
  },
  {
   "id": "cat:public/take_my_life.mxl",
@@ -1185,7 +1185,7 @@
   ],
   "keyName": "C major",
   "difficulty": 2,
-  "measures": 18
+  "measures": 27
  },
  {
   "id": "cat:public/yankee_doodle.mxl",
