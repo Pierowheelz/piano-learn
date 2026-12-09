@@ -66,6 +66,25 @@ Accidental accidentalForAlter(int alter) => switch (alter) {
 
 enum StemDir { up, down }
 
+/// Notation-only marks on a note: articulations, fermatas, ornaments.
+enum NoteMark {
+  staccato,
+  staccatissimo,
+  accent,
+  strongAccent,
+  tenuto,
+  fermata,
+  fermataBelow,
+  trill,
+  mordent,
+  invertedMordent,
+  turn,
+  arpeggio,
+  tremolo1,
+  tremolo2,
+  tremolo3,
+}
+
 enum BeamType { begin, continued, end, forwardHook, backwardHook }
 
 class Pitch {
@@ -138,6 +157,9 @@ class ScoreNote {
     this.stem,
     this.beams = const [],
     this.fingering,
+    this.writtenPitch,
+    this.octaveShift = 0,
+    this.marks = const {},
   });
 
   final int id;
@@ -155,6 +177,19 @@ class ScoreNote {
   StemDir? stem;
   List<BeamType> beams; // index 0 = primary beam
   final int? fingering;
+
+  /// Pitch as written on the staff when it differs from the sounding [pitch]
+  /// (under an 8va/8vb line, or in a transposing part).
+  final Pitch? writtenPitch;
+
+  /// Octave line over this note: 1 = 8va, 2 = 15ma, -1 = 8vb, -2 = 15mb.
+  final int octaveShift;
+
+  /// Articulations and other marks drawn on the note (not scored).
+  final Set<NoteMark> marks;
+
+  /// Where the note is drawn; [pitch] is what sounds and what is scored.
+  Pitch get written => writtenPitch ?? pitch;
 
   /// For a tied continuation: the note this one is tied from.
   ScoreNote? tiedFrom;
@@ -206,6 +241,7 @@ class Measure {
     required this.fifths,
     required this.clefs,
     required this.showTime,
+    this.timeSymbol,
   });
 
   final int index;
@@ -216,6 +252,7 @@ class Measure {
   final int fifths; // key signature: + sharps, - flats
   final List<Clef> clefs; // clef per staff at the start of the measure
   final bool showTime; // time signature changes here (or first measure)
+  final String? timeSymbol; // 'common' (C) or 'cut' (alla breve), else digits
 
   int get end => start + length;
 
@@ -238,6 +275,77 @@ class ClefChange {
   final Clef clef;
 }
 
+/// A grace note, drawn small before the note at [onset]. It has no time of
+/// its own, so it is never played or scored.
+class GraceNote {
+  GraceNote({
+    required this.pitch,
+    required this.onset,
+    required this.order,
+    required this.staff,
+    required this.voice,
+    required this.value,
+    required this.measure,
+    this.slash = false,
+    this.accidental,
+    this.writtenPitch,
+  });
+  final Pitch pitch;
+  final int onset; // tick of the note it leads into
+  final int order; // 0 = first of the graces before that note (chord notes share it)
+  final int staff, voice, measure;
+  final NoteValue value;
+  final bool slash; // acciaccatura
+  final Accidental? accidental; // shown accidental
+  final Pitch? writtenPitch;
+  Pitch get written => writtenPitch ?? pitch;
+}
+
+/// A slur from one note to another (by [ScoreNote.id]).
+class Slur {
+  const Slur(this.from, this.to, {this.above, this.dashed = false});
+  final int from, to;
+  final bool? above; // null = decide from the stems
+  final bool dashed;
+}
+
+/// A tuplet group: notes and rests of one staff and voice from [start] to
+/// [end] (onset of the last member).
+class Tuplet {
+  const Tuplet({
+    required this.staff,
+    required this.voice,
+    required this.start,
+    required this.end,
+    required this.number,
+    required this.measure,
+    this.bracket,
+    this.showNumber = true,
+  });
+  final int staff, voice, start, end, number, measure;
+  final bool? bracket; // null = only when the notes aren't beamed together
+  final bool showNumber;
+}
+
+/// Sustain pedal held from [start] to [end] (ticks).
+class PedalMark {
+  const PedalMark(this.start, this.end, {this.line = true});
+  final int start, end;
+  final bool line; // bracket line, else "Ped." … "*"
+}
+
+enum MarkerKind { segno, coda, text }
+
+/// A navigation mark above the music: a segno or coda sign, or jump text
+/// such as "D.C. al Fine" ([atEnd] = drawn at the end of the bar).
+class ScoreMarker {
+  const ScoreMarker(this.measure, this.kind, {this.text = '', this.atEnd = false});
+  final int measure;
+  final MarkerKind kind;
+  final String text;
+  final bool atEnd;
+}
+
 class TempoChange {
   const TempoChange(this.tick, this.bpm);
   final int tick;
@@ -255,6 +363,11 @@ class Score {
     required this.tempos,
     required this.clefChanges,
     this.minor = false,
+    this.graceNotes = const [],
+    this.slurs = const [],
+    this.tuplets = const [],
+    this.pedals = const [],
+    this.markers = const [],
   });
 
   final String title;
@@ -266,6 +379,11 @@ class Score {
   final List<TempoChange> tempos; // sorted, first at tick 0
   final List<ClefChange> clefChanges; // sorted by tick (includes initial clefs)
   final bool minor;
+  final List<GraceNote> graceNotes; // drawn only: never played or scored
+  final List<Slur> slurs;
+  final List<Tuplet> tuplets;
+  final List<PedalMark> pedals; // sustain pedal, sorted by start
+  final List<ScoreMarker> markers; // segno, coda, D.C./D.S./Fine text
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
 

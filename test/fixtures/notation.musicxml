@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Notation features: octave line, grace notes, slurs, tuplets (marked and
+     unmarked), articulations, fermata, pedal, mid-measure clef, hidden rest,
+     common time, and ties in two voices on the same key. -->
+<score-partwise version="4.0">
+  <work><work-title>Notation Test</work-title></work>
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>6</divisions>
+        <key><fifths>0</fifths></key>
+        <time symbol="common"><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <direction placement="above"><direction-type><octave-shift type="down" size="8" number="1"/></direction-type><staff>1</staff></direction>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>6</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><grace slash="yes"/><pitch><step>D</step><octave>6</octave></pitch><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <note><pitch><step>E</step><octave>6</octave></pitch><duration>6</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><slur type="start" number="1" placement="above"/><articulations><staccato/></articulations></notations></note>
+      <note><pitch><step>F</step><octave>6</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff>
+        <beam number="1">begin</beam><notations><tuplet type="start" bracket="yes"/></notations></note>
+      <note><pitch><step>G</step><octave>6</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff>
+        <beam number="1">continue</beam></note>
+      <note><pitch><step>A</step><octave>6</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff>
+        <beam number="1">end</beam><notations><tuplet type="stop"/><slur type="stop" number="1"/></notations></note>
+      <direction><direction-type><octave-shift type="stop" size="8" number="1"/></direction-type><staff>1</staff></direction>
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>6</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><fermata type="upright"/><articulations><accent/><tenuto/></articulations></notations></note>
+      <backup><duration>24</duration></backup>
+      <direction placement="below"><direction-type><pedal type="start" line="yes"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>5</voice><type>half</type><staff>2</staff></note>
+      <attributes><clef number="2"><sign>G</sign><line>2</line></clef></attributes>
+      <direction placement="below"><direction-type><pedal type="change" line="yes"/></direction-type><staff>2</staff></direction>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>12</duration><voice>5</voice><type>half</type><staff>2</staff>
+        <notations><arpeggiate/></notations></note>
+      <direction placement="below"><direction-type><pedal type="stop" line="yes"/></direction-type><staff>2</staff></direction>
+    </measure>
+    <measure number="2">
+      <attributes><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note print-object="no"><rest/><duration>6</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>12</duration><tie type="start"/><voice>1</voice><type>half</type><staff>1</staff></note>
+      <backup><duration>24</duration></backup>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><tie type="start"/><voice>2</voice><type>whole</type><staff>1</staff></note>
+      <backup><duration>24</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>5</voice><type>whole</type><staff>2</staff></note>
+    </measure>
+    <measure number="3">
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>6</duration><tie type="stop"/><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><rest/><duration>18</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+      <backup><duration>24</duration></backup>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>24</duration><tie type="stop"/><voice>2</voice><type>whole</type><staff>1</staff></note>
+      <backup><duration>24</duration></backup>
+      <note><rest measure="yes"/><duration>24</duration><voice>5</voice><staff>2</staff></note>
+    </measure>
+  </part>
+</score-partwise>

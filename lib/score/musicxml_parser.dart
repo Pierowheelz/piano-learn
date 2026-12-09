@@ -69,15 +69,17 @@ Score parseMusicXml(String xml, {String? fileName}) {
       p.findAllElements('staves').map((e) => int.tryParse(e.innerText.trim()) ?? 1).fold(1, (a, b) => a > b ? a : b);
 
   // Pick the piano part: a 2-staff part (prefer one named piano), else merge
-  // two single-staff parts (right hand / left hand), else the first part.
+  // two single-staff parts (right hand / left hand: the only two, or in an
+  // ensemble score the two named piano), else the first part.
+  bool isPiano(XmlElement p) =>
+      RegExp(r'piano|klavier|pno', caseSensitive: false).hasMatch(partNames[p.getAttribute('id')] ?? '');
   final twoStaff = parts.where((p) => staves(p) >= 2).toList();
+  final pianoPair = parts.where(isPiano).toList();
   final List<List<_SrcMeasure>> sources;
   if (twoStaff.isNotEmpty) {
-    final piano = twoStaff.firstWhere(
-      (p) => (partNames[p.getAttribute('id')] ?? '').contains('piano'),
-      orElse: () => twoStaff.first,
-    );
-    sources = [_parsePart(piano, 0)];
+    sources = [_parsePart(twoStaff.firstWhere(isPiano, orElse: () => twoStaff.first), 0)];
+  } else if (parts.length > 2 && pianoPair.length == 2) {
+    sources = [_parsePart(pianoPair[0], 0), _parsePart(pianoPair[1], 1)];
   } else if (parts.length == 2) {
     sources = [_parsePart(parts[0], 0), _parsePart(parts[1], 1)];
   } else {
@@ -85,6 +87,7 @@ Score parseMusicXml(String xml, {String? fileName}) {
   }
   final src = sources.length == 1 ? sources.first : _mergeParts(sources[0], sources[1]);
   final staffCount = sources.length == 2 || twoStaff.isNotEmpty ? 2 : 1;
+  _resolveCodas(src);
 
   final title = _firstText(root, ['work/work-title', 'movement-title']) ??
       root
@@ -137,8 +140,11 @@ class _SrcNote {
     required this.stem,
     required this.beams,
     required this.fingering,
+    this.written,
+    this.marks = const {},
+    this.slurs = const [],
   });
-  final Pitch pitch;
+  final Pitch pitch; // sounding
   final int onset, duration, staff, voice, dots;
   final NoteValue value;
   final bool tieStart, tieStop;
@@ -146,14 +152,52 @@ class _SrcNote {
   final StemDir? stem;
   final List<BeamType> beams;
   final int? fingering;
+  final Pitch? written; // as written, before any octave line (transposing parts)
+  final Set<NoteMark> marks;
+  final List<_SlurEnd> slurs;
+  int octaveShift = 0; // set once the measure's octave lines are known
+
+  /// Where the note is drawn: the written pitch moved by the octave line.
+  Pitch? get shown {
+    final base = written ?? pitch;
+    if (octaveShift == 0) return written;
+    return Pitch(base.step, base.alter, base.octave - octaveShift);
+  }
+}
+
+class _SlurEnd {
+  const _SlurEnd(this.start, this.number, this.above, this.dashed);
+  final bool start; // else stop
+  final int number;
+  final bool? above;
+  final bool dashed;
+}
+
+class _SrcGrace {
+  _SrcGrace(this.pitch, this.written, this.onset, this.order, this.staff, this.voice, this.value, this.slash,
+      this.accidental);
+  final Pitch pitch;
+  final Pitch? written;
+  final int onset, order, staff, voice;
+  final NoteValue value;
+  final bool slash;
+  final Accidental? accidental;
+  int octaveShift = 0;
+  Pitch? get shown {
+    final base = written ?? pitch;
+    if (octaveShift == 0) return written;
+    return Pitch(base.step, base.alter, base.octave - octaveShift);
+  }
 }
 
 class _SrcRest {
-  _SrcRest(this.onset, this.duration, this.staff, this.voice, this.value, this.dots, this.wholeMeasure, this.displayStep);
+  _SrcRest(this.onset, this.duration, this.staff, this.voice, this.value, this.dots, this.wholeMeasure, this.displayStep,
+      [this.hidden = false]);
   final int onset, duration, staff, voice, dots;
   final NoteValue value;
   final bool wholeMeasure;
   final int? displayStep;
+  final bool hidden; // print-object="no": keeps time, not drawn
 }
 
 class _SrcMeasure {
@@ -170,6 +214,17 @@ class _SrcMeasure {
   bool repeatForward = false, repeatBackward = false;
   int repeatTimes = 2;
   List<int>? endings;
+  String? timeSymbol;
+  final graces = <_SrcGrace>[];
+  final tuplets = <(int staff, int voice, int start, int end, int number, bool? bracket, bool showNumber)>[];
+  final pedals = <(int tick, String type, bool line)>[];
+  final shifts = <(int tick, int staff, int octaves)>[]; // octave lines starting/stopping here
+  // Navigation (see [BarJumps]); codaSign is a coda glyph not yet known to be
+  // the coda itself or a "To Coda" mark.
+  bool segno = false, coda = false, codaSign = false, fine = false, toCoda = false, alFine = false;
+  bool doubleBar = false; // light-light or light-heavy barline at the end
+  Jump? jump;
+  final markers = <(MarkerKind kind, String text, bool atEnd)>[];
 }
 
 List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
@@ -177,10 +232,27 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
   var divisions = 1;
   int? beats, beatType;
   List<int>? activeEnding;
+  var transpose = (steps: 0, semitones: 0); // written -> sounding
+  final shiftCarry = [0, 0]; // octave line in force per staff at the start of a bar
 
   int ticks(String? text) {
     final d = double.tryParse(text?.trim() ?? '') ?? 0;
     return (d * ticksPerQuarter / divisions).round();
+  }
+
+  int? intOf(XmlElement? e) => int.tryParse(e?.innerText.trim() ?? '');
+
+  /// Sounding and written pitch of a <pitch> element (written only if it differs).
+  (Pitch, Pitch?) pitchOf(XmlElement p) {
+    final step = Pitch.stepFromLetter(p.getElement('step')?.innerText.trim() ?? 'C');
+    final alter = (double.tryParse(p.getElement('alter')?.innerText.trim() ?? '0') ?? 0).round();
+    final octave = intOf(p.getElement('octave')) ?? 4;
+    final written = Pitch(step < 0 ? 0 : step, alter, octave);
+    if (transpose.steps == 0 && transpose.semitones == 0) return (written, null);
+    final d = written.step + transpose.steps;
+    final newStep = d % 7, newOctave = written.octave + (d - newStep) ~/ 7;
+    final natural = Pitch(newStep, 0, newOctave).midi;
+    return (Pitch(newStep, written.midi + transpose.semitones - natural, newOctave), written);
   }
 
   for (final m in part.findElements('measure')) {
@@ -188,6 +260,47 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
       ..number = m.getAttribute('number') ?? '${result.length + 1}'
       ..implicit = m.getAttribute('implicit') == 'yes';
     var pos = 0, maxPos = 0, lastOnset = 0;
+    final graceCount = <(int, int, int), int>{}; // (staff, voice, pos) -> graces so far
+    final openTuplets = <(int, int), (int staff, int start, int number, bool? bracket, bool show)>{};
+    final inferred = <(int, int), _TupletGuess>{}; // (staff, voice) -> tuplet without <tuplet> marks
+
+    void flushGuess((int, int) lane) {
+      final g = inferred.remove(lane);
+      if (g != null && g.members > 1) sm.tuplets.add((lane.$1, lane.$2, g.start, g.last, g.actual, null, true));
+    }
+
+    // Tuplet brackets: explicit <tuplet> start/stop, else guessed from
+    // consecutive notes with the same <time-modification>.
+    void tupletItem(XmlElement e, int onset, int dur, int staff, int voice, NoteValue value) {
+      final tm = e.getElement('time-modification');
+      final actual = intOf(tm?.getElement('actual-notes'));
+      final normal = intOf(tm?.getElement('normal-notes'));
+      final marks = e.findElements('notations').expand((n) => n.findElements('tuplet')).toList();
+      for (final t in marks.where((t) => t.getAttribute('type') == 'start')) {
+        final number = int.tryParse(t.getAttribute('number') ?? '1') ?? 1;
+        final shown = intOf(t.getElement('tuplet-actual')?.getElement('tuplet-number')) ?? actual ?? 3;
+        final bracket = switch (t.getAttribute('bracket')) { 'yes' => true, 'no' => false, _ => null };
+        openTuplets[(voice, number)] = (staff, onset, shown, bracket, t.getAttribute('show-number') != 'none');
+      }
+      final lane = (staff, voice);
+      final covered = openTuplets.keys.any((k) => k.$1 == voice);
+      if (covered || tm == null || actual == null || normal == null || actual == normal) {
+        flushGuess(lane);
+      } else {
+        var g = inferred[lane];
+        if (g == null || g.next != onset || g.actual != actual || g.normal != normal) {
+          flushGuess(lane);
+          g = inferred[lane] = _TupletGuess(onset, actual, normal);
+        }
+        final unit = (NoteValue.fromMusicXml(tm.getElement('normal-type')?.innerText.trim() ?? '') ?? value).quarters;
+        g.add(onset, dur, (unit * ticksPerQuarter).round());
+        if (g.complete) flushGuess(lane);
+      }
+      for (final t in marks.where((t) => t.getAttribute('type') == 'stop')) {
+        final o = openTuplets.remove((voice, int.tryParse(t.getAttribute('number') ?? '1') ?? 1));
+        if (o != null) sm.tuplets.add((o.$1, voice, o.$2, onset, o.$3, o.$4, o.$5));
+      }
+    }
 
     for (final e in m.childElements) {
       switch (e.name.local) {
@@ -206,7 +319,17 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             if (b > 0 && bt != null) {
               beats = sm.beats = b;
               beatType = sm.beatType = bt;
+              final symbol = time.getAttribute('symbol');
+              sm.timeSymbol = symbol == 'common' || symbol == 'cut' ? symbol : null;
             }
+          }
+          final tr = e.getElement('transpose');
+          if (tr != null) {
+            final oct = intOf(tr.getElement('octave-change')) ?? 0;
+            transpose = (
+              steps: (intOf(tr.getElement('diatonic')) ?? 0) + 7 * oct,
+              semitones: (intOf(tr.getElement('chromatic')) ?? 0) + 12 * oct,
+            );
           }
           for (final c in e.findElements('clef')) {
             final staff = (int.tryParse(c.getAttribute('number') ?? '1') ?? 1) - 1 + staffOffset;
@@ -231,9 +354,27 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
         case 'direction':
           final tempo = _tempoOf(e);
           if (tempo != null) sm.tempos.add((pos, tempo));
+          final staff = (intOf(e.getElement('staff')) ?? 1) - 1 + staffOffset;
+          final types = e.findElements('direction-type').expand((t) => t.childElements).toList();
+          for (final t in types) {
+            switch (t.name.local) {
+              case 'octave-shift':
+                final size = int.tryParse(t.getAttribute('size') ?? '8') ?? 8;
+                final k = (size - 1) ~/ 7;
+                final octaves = switch (t.getAttribute('type')) { 'down' => k, 'up' => -k, 'stop' => 0, _ => null };
+                if (octaves != null && staff <= 1) sm.shifts.add((pos, staff, octaves));
+              case 'pedal':
+                final type = t.getAttribute('type') ?? '';
+                sm.pedals.add((pos, type, t.getAttribute('line') == 'yes'));
+            }
+          }
+          final words = types.where((t) => t.name.local == 'words').map((t) => t.innerText.trim()).join(' ').trim();
+          _navigation(sm, e.getElement('sound'), words,
+              segnoSign: types.any((t) => t.name.local == 'segno'), codaSign: types.any((t) => t.name.local == 'coda'));
         case 'sound':
           final t = double.tryParse(e.getAttribute('tempo') ?? '');
           if (t != null && t > 0) sm.tempos.add((pos, t));
+          _navigation(sm, e, '');
         case 'barline':
           final repeat = e.getElement('repeat');
           if (repeat != null) {
@@ -254,9 +395,39 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             sm.endings = activeEnding ?? numbers;
             if (type == 'stop' || type == 'discontinue') activeEnding = null;
           }
+          final style = e.getElement('bar-style')?.innerText.trim();
+          if (e.getAttribute('location') != 'left' && (style == 'light-light' || style == 'light-heavy')) {
+            sm.doubleBar = true;
+          }
+          _navigation(sm, null, '',
+              segnoSign: e.getElement('segno') != null || e.getAttribute('segno') != null,
+              codaSign: e.getElement('coda') != null || e.getAttribute('coda') != null);
         case 'note':
-          if (e.getElement('grace') != null) continue; // ornamental, not scored
           final isChord = e.getElement('chord') != null;
+          final staff = ((int.tryParse(e.getElement('staff')?.innerText.trim() ?? '1') ?? 1) - 1 + staffOffset);
+          final voice = int.tryParse(e.getElement('voice')?.innerText.trim() ?? '1') ?? 1;
+          final typeText = e.getElement('type')?.innerText.trim();
+          if (e.getElement('grace') != null) {
+            // Ornamental: drawn before the next note, never played or scored.
+            final p = e.getElement('pitch');
+            if (p == null || staff > 1 || e.getAttribute('print-object') == 'no' || e.getElement('cue') != null) continue;
+            final (sounding, written) = pitchOf(p);
+            final key = (staff, voice, pos);
+            final count = graceCount[key] ?? 0;
+            if (!isChord || count == 0) graceCount[key] = count + 1;
+            sm.graces.add(_SrcGrace(
+              sounding,
+              written,
+              pos,
+              isChord && count > 0 ? count - 1 : count,
+              staff,
+              voice,
+              NoteValue.fromMusicXml(typeText ?? '') ?? NoteValue.eighth,
+              e.getElement('grace')!.getAttribute('slash') == 'yes',
+              _accidental(e.getElement('accidental')?.innerText.trim()),
+            ));
+            continue;
+          }
           final dur = ticks(e.getElement('duration')?.innerText);
           final onset = isChord ? lastOnset : pos;
           if (!isChord) {
@@ -265,10 +436,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             if (pos > maxPos) maxPos = pos;
           }
           if (e.getElement('cue') != null) continue;
-          final staff = ((int.tryParse(e.getElement('staff')?.innerText.trim() ?? '1') ?? 1) - 1 + staffOffset);
           if (staff > 1) continue;
-          final voice = int.tryParse(e.getElement('voice')?.innerText.trim() ?? '1') ?? 1;
-          final typeText = e.getElement('type')?.innerText.trim();
           var dots = e.findElements('dot').length;
           var value = typeText == null ? null : NoteValue.fromMusicXml(typeText);
           if (value == null) {
@@ -276,6 +444,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             value = guess.$1;
             dots = guess.$2;
           }
+          if (!isChord) tupletItem(e, onset, dur, staff, voice, value);
 
           final rest = e.getElement('rest');
           if (rest != null) {
@@ -283,19 +452,19 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             final dOct = int.tryParse(rest.getElement('display-octave')?.innerText.trim() ?? '');
             final displayStep =
                 ds != null && dOct != null ? Pitch(Pitch.stepFromLetter(ds), 0, dOct).diatonic : null;
-            sm.rests.add(_SrcRest(onset, dur, staff, voice, value, dots, rest.getAttribute('measure') == 'yes', displayStep));
+            sm.rests.add(_SrcRest(onset, dur, staff, voice, value, dots, rest.getAttribute('measure') == 'yes',
+                displayStep, e.getAttribute('print-object') == 'no'));
             continue;
           }
           final p = e.getElement('pitch');
           if (p == null) continue; // unpitched percussion
-          final step = Pitch.stepFromLetter(p.getElement('step')?.innerText.trim() ?? 'C');
-          final alter = (double.tryParse(p.getElement('alter')?.innerText.trim() ?? '0') ?? 0).round();
-          final octave = int.tryParse(p.getElement('octave')?.innerText.trim() ?? '4') ?? 4;
+          final (sounding, written) = pitchOf(p);
           final ties = e.findElements('tie').map((t) => t.getAttribute('type')).toSet();
           final fingering = int.tryParse(
               e.getElement('notations')?.findAllElements('fingering').firstOrNull?.innerText.trim() ?? '');
           sm.notes.add(_SrcNote(
-            pitch: Pitch(step < 0 ? 0 : step, alter, octave),
+            pitch: sounding,
+            written: written,
             onset: onset,
             duration: dur,
             staff: staff,
@@ -312,7 +481,36 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             },
             beams: _beams(e),
             fingering: fingering,
+            marks: _marks(e),
+            slurs: _slurs(e, staffOffset * 100),
           ));
+      }
+    }
+    for (final lane in [...inferred.keys]) {
+      flushGuess(lane);
+    }
+
+    // Octave lines: each note takes the last line started or stopped on its
+    // staff at or before its onset (MusicXML pitches are the sounding ones).
+    final shifts = [...sm.shifts]..sort((a, b) => a.$1 - b.$1); // stable: document order at equal ticks
+    int shiftAt(int staff, int tick) {
+      var v = shiftCarry[staff];
+      for (final (t, s, octaves) in shifts) {
+        if (t > tick) break;
+        if (s == staff) v = octaves;
+      }
+      return v;
+    }
+
+    if (shifts.isNotEmpty || shiftCarry.any((s) => s != 0)) {
+      for (final n in sm.notes) {
+        n.octaveShift = shiftAt(n.staff, n.onset);
+      }
+      for (final g in sm.graces) {
+        g.octaveShift = shiftAt(g.staff, g.onset);
+      }
+      for (var s = 0; s < 2; s++) {
+        shiftCarry[s] = shiftAt(s, 1 << 30);
       }
     }
 
@@ -324,6 +522,157 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
   }
   return result;
 }
+
+/// Consecutive notes sharing a time modification, collected until they fill
+/// [normal] notes of the smallest value seen (3 eighths in the time of 2).
+class _TupletGuess {
+  _TupletGuess(this.start, this.actual, this.normal) : last = start, next = start;
+  final int start, actual, normal;
+  int last, next, sum = 0, members = 0, unit = 1 << 30;
+
+  void add(int onset, int dur, int unitTicks) {
+    last = onset;
+    next = onset + dur;
+    sum += dur;
+    members++;
+    if (unitTicks < unit) unit = unitTicks;
+  }
+
+  bool get complete => sum >= normal * unit;
+}
+
+final _daCapo = RegExp(r'\bD\.\s*C\.|\bda\s+capo\b', caseSensitive: false);
+final _dalSegno = RegExp(r'\bD\.\s*S\.|\bdal\s+segno\b', caseSensitive: false);
+final _alFine = RegExp(r'\bal\s+fine\b', caseSensitive: false);
+final _toCoda = RegExp(r'\bto\s+coda\b', caseSensitive: false);
+final _fineWord = RegExp(r'^fine\.?$', caseSensitive: false);
+final _codaWord = RegExp(r'^coda\.?$', caseSensitive: false);
+
+/// Reads segno, coda, Fine, To Coda, D.C. and D.S. from a `<sound>` element's
+/// attributes or, when it has none, from the direction's words and signs.
+void _navigation(_SrcMeasure sm, XmlElement? sound, String words, {bool segnoSign = false, bool codaSign = false}) {
+  String? attr(String name) => sound?.getAttribute(name);
+  final fromSound = ['segno', 'coda', 'tocoda', 'dacapo', 'dalsegno', 'fine'].any((a) => attr(a) != null);
+  var segno = false, coda = false, toCoda = false, fine = false;
+  Jump? jump;
+  if (fromSound) {
+    segno = attr('segno') != null;
+    coda = attr('coda') != null;
+    toCoda = attr('tocoda') != null;
+    fine = attr('fine') != null;
+    if (attr('dacapo') == 'yes') jump = Jump.daCapo;
+    if (attr('dalsegno') != null) jump = Jump.dalSegno;
+  } else {
+    segno = segnoSign;
+    toCoda = _toCoda.hasMatch(words);
+    if (_daCapo.hasMatch(words)) jump = Jump.daCapo;
+    if (_dalSegno.hasMatch(words)) jump = Jump.dalSegno;
+    fine = _fineWord.hasMatch(words);
+    if (_codaWord.hasMatch(words)) coda = true;
+    if (codaSign && !toCoda && !coda) sm.codaSign = true;
+  }
+  if (jump != null && _alFine.hasMatch(words)) sm.alFine = true;
+  sm.segno |= segno;
+  sm.coda |= coda;
+  sm.toCoda |= toCoda;
+  sm.fine |= fine;
+  sm.jump ??= jump;
+
+  // What to draw.
+  if (segno || segnoSign) sm.markers.add((MarkerKind.segno, '', false));
+  if (codaSign || (coda && !_codaWord.hasMatch(words))) sm.markers.add((MarkerKind.coda, '', toCoda));
+  final text = words.isNotEmpty && (jump != null || fine || toCoda || coda)
+      ? words
+      : switch ((jump, fine, toCoda)) {
+          (Jump.daCapo, _, _) => 'D.C.',
+          (Jump.dalSegno, _, _) => 'D.S.',
+          (_, true, _) => 'Fine',
+          (_, _, true) => 'To Coda',
+          _ => '',
+        };
+  if (text.isNotEmpty) sm.markers.add((MarkerKind.text, text, jump != null || fine || toCoda));
+}
+
+/// Settles coda signs that weren't labelled (the last one is the coda, earlier
+/// ones mean "To Coda"), and an "al Fine" with no Fine marked, which ends at
+/// the last double barline before the jump.
+void _resolveCodas(List<_SrcMeasure> src) {
+  final signs = [for (var i = 0; i < src.length; i++) if (src[i].codaSign) i];
+  if (signs.isNotEmpty) {
+    final hasCoda = src.any((m) => m.coda);
+    for (final i in signs) {
+      if (!hasCoda && i == signs.last) {
+        src[i].coda = true;
+      } else if (!hasCoda || i < src.indexWhere((m) => m.coda)) {
+        src[i].toCoda = true;
+      }
+    }
+  }
+  if (!src.any((m) => m.fine)) {
+    final j = src.indexWhere((m) => m.jump != null && m.alFine);
+    if (j > 0) {
+      final k = src.sublist(0, j).lastIndexWhere((m) => m.doubleBar);
+      if (k >= 0) src[k].fine = true;
+    }
+  }
+}
+
+Set<NoteMark> _marks(XmlElement note) {
+  final out = <NoteMark>{};
+  for (final n in note.findElements('notations')) {
+    for (final a in n.findElements('articulations').expand((a) => a.childElements)) {
+      switch (a.name.local) {
+        case 'staccato':
+          out.add(NoteMark.staccato);
+        case 'staccatissimo' || 'spiccato':
+          out.add(NoteMark.staccatissimo);
+        case 'accent':
+          out.add(NoteMark.accent);
+        case 'strong-accent':
+          out.add(NoteMark.strongAccent);
+        case 'tenuto':
+          out.add(NoteMark.tenuto);
+        case 'detached-legato':
+          out.addAll([NoteMark.tenuto, NoteMark.staccato]);
+      }
+    }
+    for (final f in n.findElements('fermata')) {
+      out.add(f.getAttribute('type') == 'inverted' ? NoteMark.fermataBelow : NoteMark.fermata);
+    }
+    for (final o in n.findElements('ornaments').expand((o) => o.childElements)) {
+      switch (o.name.local) {
+        case 'trill-mark':
+          out.add(NoteMark.trill);
+        case 'mordent':
+          out.add(NoteMark.mordent);
+        case 'inverted-mordent':
+          out.add(NoteMark.invertedMordent);
+        case 'turn' || 'inverted-turn' || 'delayed-turn':
+          out.add(NoteMark.turn);
+        case 'tremolo' when (o.getAttribute('type') ?? 'single') == 'single':
+          final strokes = int.tryParse(o.innerText.trim()) ?? 3;
+          out.add([NoteMark.tremolo1, NoteMark.tremolo2, NoteMark.tremolo3][strokes.clamp(1, 3) - 1]);
+      }
+    }
+    if (n.findElements('arpeggiate').isNotEmpty) out.add(NoteMark.arpeggio);
+  }
+  return out;
+}
+
+List<_SlurEnd> _slurs(XmlElement note, int numberOffset) => [
+      for (final s in note.findElements('notations').expand((n) => n.findElements('slur')))
+        if (s.getAttribute('type') == 'start' || s.getAttribute('type') == 'stop')
+          _SlurEnd(
+            s.getAttribute('type') == 'start',
+            numberOffset + (int.tryParse(s.getAttribute('number') ?? '1') ?? 1),
+            switch (s.getAttribute('placement') ?? s.getAttribute('orientation')) {
+              'above' || 'over' => true,
+              'below' || 'under' => false,
+              _ => null,
+            },
+            s.getAttribute('line-type') == 'dashed' || s.getAttribute('line-type') == 'dotted',
+          ),
+    ];
 
 double? _tempoOf(XmlElement direction) {
   final sound = direction.getElement('sound');
@@ -371,6 +720,20 @@ List<_SrcMeasure> _mergeParts(List<_SrcMeasure> upper, List<_SrcMeasure> lower) 
     u.notes.addAll(l.notes);
     u.rests.addAll(l.rests);
     u.clefs.addAll(l.clefs);
+    u.graces.addAll(l.graces);
+    u.tuplets.addAll(l.tuplets);
+    u.pedals.addAll(l.pedals);
+    u.segno |= l.segno;
+    u.coda |= l.coda;
+    u.codaSign |= l.codaSign;
+    u.fine |= l.fine;
+    u.toCoda |= l.toCoda;
+    u.alFine |= l.alFine;
+    u.doubleBar |= l.doubleBar;
+    u.jump ??= l.jump;
+    for (final mk in l.markers) {
+      if (!u.markers.contains(mk)) u.markers.add(mk);
+    }
     if (l.length > u.length) u.length = l.length;
   }
   return upper;
@@ -379,11 +742,31 @@ List<_SrcMeasure> _mergeParts(List<_SrcMeasure> upper, List<_SrcMeasure> lower) 
 // ---------------------------------------------------------------------------
 // Unroll repeats and build the final score
 
-List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>? endings})> m) {
+enum Jump { daCapo, dalSegno }
+
+/// Navigation marks of one written bar, for [playbackOrder].
+class BarJumps {
+  const BarJumps({this.segno = false, this.coda = false, this.fine = false, this.toCoda = false, this.jump});
+  final bool segno; // D.S. goes back to the start of this bar
+  final bool coda; // "To Coda" goes to the start of this bar
+  final bool fine; // after a D.C./D.S. the piece ends with this bar
+  final bool toCoda; // after a D.C./D.S. go to the coda after this bar
+  final Jump? jump; // D.C. or D.S. after this bar
+  static const none = BarJumps();
+}
+
+/// Written bar indices in the order they are played: repeats and voltas
+/// unrolled, then D.C./D.S. jumps from [jumps]. Each jump is taken once, and
+/// after it repeats are not taken again (the last volta is played), as is
+/// conventional; Fine and To Coda only apply after a jump.
+List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>? endings})> m,
+    [List<BarJumps>? jumps]) {
+  BarJumps j(int i) => jumps?[i] ?? BarJumps.none;
   final order = <int>[];
   final taken = <int, int>{};
+  final jumpsTaken = <int>{};
   var i = 0, repeatStart = 0, pass = 1;
-  var jumped = false;
+  var jumped = false, afterJump = false;
   while (i < m.length && order.length < m.length * 8) {
     final cur = m[i];
     if (cur.forward && !jumped) {
@@ -391,18 +774,18 @@ List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>
       pass = 1;
     }
     jumped = false;
-    if (cur.endings != null && !cur.endings!.contains(pass)) {
+    if (cur.endings != null && !cur.endings!.contains(afterJump ? _lastEnding(m, i) : pass)) {
       i++;
       continue;
     }
     order.add(i);
-    if (cur.endings == null && pass > 1 && i > 0 && m[i - 1].endings != null && !_insideRepeat(m, i)) {
+    if (!afterJump && cur.endings == null && pass > 1 && i > 0 && m[i - 1].endings != null && !_insideRepeat(m, i)) {
       // Left the last volta section: later repeats start here. (A "1st time
       // only" bar inside a repeat is followed by more of the same repeat.)
       repeatStart = i;
       pass = 1;
     }
-    if (cur.backward) {
+    if (cur.backward && !afterJump) {
       final t = taken[i] ?? 0;
       if (t < cur.times - 1) {
         taken[i] = t + 1;
@@ -414,9 +797,44 @@ List<int> playbackOrder(List<({bool forward, bool backward, int times, List<int>
       taken.remove(i);
       repeatStart = i + 1;
     }
+    if (afterJump && j(i).fine) break;
+    if (afterJump && j(i).toCoda) {
+      final coda = [for (var k = i + 1; k < m.length; k++) if (j(k).coda) k].firstOrNull;
+      if (coda != null) {
+        i = coda;
+        jumped = true;
+        continue;
+      }
+    }
+    final jump = j(i).jump;
+    if (jump != null && jumpsTaken.add(i)) {
+      var target = 0;
+      if (jump == Jump.dalSegno) {
+        final segnos = [for (var k = 0; k < m.length; k++) if (j(k).segno) k];
+        target = segnos.lastWhere((k) => k <= i, orElse: () => segnos.firstOrNull ?? 0);
+      }
+      afterJump = true;
+      i = repeatStart = target;
+      pass = 1;
+      jumped = true;
+      continue;
+    }
     i++;
   }
   return order;
+}
+
+/// Highest ending number in the run of volta bars around [i] (the volta
+/// played on the last time through).
+int _lastEnding(List<({bool forward, bool backward, int times, List<int>? endings})> m, int i) {
+  var a = i, b = i;
+  while (a > 0 && m[a - 1].endings != null) {
+    a--;
+  }
+  while (b + 1 < m.length && m[b + 1].endings != null) {
+    b++;
+  }
+  return [for (var k = a; k <= b; k++) ...m[k].endings!].reduce((x, y) => x > y ? x : y);
 }
 
 /// Whether the ending bars just before [i] are a "1st time only" style
@@ -438,13 +856,17 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
   // Attribute state at the start of each source measure (in written order).
   final fifthsAt = <int>[], beatsAt = <int>[], beatTypeAt = <int>[];
   final clefsAt = <List<Clef>>[];
+  final symbolAt = <String?>[];
   var fifths = 0, beats = 4, beatType = 4;
+  String? symbol;
   var clefs = [Clef.treble, staffCount == 1 ? Clef.treble : Clef.bass];
   bool? minor;
   for (final m in src) {
     fifths = m.fifths ?? fifths;
     beats = m.beats ?? beats;
     beatType = m.beatType ?? beatType;
+    if (m.beats != null) symbol = m.timeSymbol;
+    symbolAt.add(symbol);
     minor ??= m.minor;
     final startClefs = [...clefs];
     for (final (tick, staff, clef) in m.clefs) {
@@ -462,6 +884,8 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
 
   final order = playbackOrder([
     for (final m in src) (forward: m.repeatForward, backward: m.repeatBackward, times: m.repeatTimes, endings: m.endings),
+  ], [
+    for (final m in src) BarJumps(segno: m.segno, coda: m.coda, fine: m.fine, toCoda: m.toCoda, jump: m.jump),
   ]);
 
   final measures = <Measure>[];
@@ -469,6 +893,12 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
   final rests = <ScoreRest>[];
   final tempos = <TempoChange>[];
   final clefChanges = <ClefChange>[];
+  final graces = <GraceNote>[];
+  final slurs = <Slur>[];
+  final openSlurs = <int, (int id, bool? above, bool dashed)>{};
+  final tuplets = <Tuplet>[];
+  final pedalEvents = <(int, String, bool)>[];
+  final markers = <ScoreMarker>[];
   final currentClef = <Clef?>[null, null];
   var start = 0;
   var id = 0;
@@ -486,6 +916,7 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
       fifths: fifthsAt[si],
       clefs: clefsAt[si],
       showTime: prev == null || prev.beats != beatsAt[si] || prev.beatType != beatTypeAt[si],
+      timeSymbol: symbolAt[si],
     ));
     void setClef(int tick, int staff, Clef clef) {
       if (currentClef[staff] == clef) return;
@@ -503,6 +934,15 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
       if (tempos.lastOrNull?.bpm != bpm) tempos.add(TempoChange(start + tick, bpm));
     }
     for (final n in m.notes) {
+      // Slurs pair up in document order by number (stops first, so one can
+      // end and the next begin on the same note).
+      for (final e in n.slurs.where((e) => !e.start)) {
+        final from = openSlurs.remove(e.number);
+        if (from != null) slurs.add(Slur(from.$1, id, above: from.$2 ?? e.above, dashed: from.$3));
+      }
+      for (final e in n.slurs.where((e) => e.start)) {
+        openSlurs[e.number] = (id, e.above, e.dashed);
+      }
       notes.add(ScoreNote(
         id: id++,
         pitch: n.pitch,
@@ -519,9 +959,41 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
         stem: n.stem,
         beams: n.beams,
         fingering: n.fingering,
+        writtenPitch: n.shown,
+        octaveShift: n.octaveShift,
+        marks: n.marks,
       ));
     }
-    for (final r in m.rests) {
+    for (final g in m.graces) {
+      final shown = g.shown ?? g.pitch;
+      final keyAlter = keyAlterations(fifthsAt[si])[shown.step];
+      graces.add(GraceNote(
+        pitch: g.pitch,
+        writtenPitch: g.shown,
+        onset: start + g.onset,
+        order: g.order,
+        staff: g.staff,
+        voice: g.voice,
+        value: g.value,
+        measure: index,
+        slash: g.slash,
+        accidental: computeAccidentals
+            ? (shown.alter != keyAlter ? accidentalForAlter(shown.alter) : null)
+            : g.accidental,
+      ));
+    }
+    for (final (staff, voice, a, b, number, bracket, show) in m.tuplets) {
+      tuplets.add(Tuplet(
+          staff: staff, voice: voice, start: start + a, end: start + b, number: number, measure: index,
+          bracket: bracket, showNumber: show));
+    }
+    for (final (tick, type, line) in [...m.pedals]..sort((a, b) => a.$1 - b.$1)) {
+      pedalEvents.add((start + tick, type, line));
+    }
+    for (final (kind, text, atEnd) in m.markers) {
+      markers.add(ScoreMarker(index, kind, text: text, atEnd: atEnd));
+    }
+    for (final r in m.rests.where((r) => !r.hidden)) {
       rests.add(ScoreRest(
         onset: start + r.onset,
         duration: r.wholeMeasure ? m.length : r.duration,
@@ -544,6 +1016,32 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     tempos.insert(0, TempoChange(0, tempos.isEmpty ? 100 : tempos.first.bpm));
   }
 
+  // Sustain pedal spans.
+  final pedals = <PedalMark>[];
+  int? down;
+  var downLine = true;
+  void lift(int tick) {
+    if (down != null && tick > down!) pedals.add(PedalMark(down!, tick, line: downLine));
+    down = null;
+  }
+
+  for (final (tick, type, line) in pedalEvents) {
+    switch (type) {
+      case 'start' || 'resume':
+        lift(tick);
+        down = tick;
+        downLine = line;
+      case 'change':
+        final wasLine = downLine;
+        lift(tick);
+        down = tick;
+        downLine = wasLine;
+      case 'stop' || 'discontinue':
+        lift(tick);
+    }
+  }
+  lift(start);
+
   _linkTies(notes);
   final score = Score(
     title: title,
@@ -555,6 +1053,11 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     tempos: tempos,
     clefChanges: clefChanges,
     minor: minor ?? false,
+    graceNotes: graces,
+    slurs: slurs,
+    tuplets: tuplets,
+    pedals: pedals,
+    markers: markers,
   );
   if (computeAccidentals) _computeAccidentals(score);
   if (computeBeams) _computeBeams(score);
@@ -563,13 +1066,24 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
 }
 
 void _linkTies(List<ScoreNote> notes) {
-  final open = <int, ScoreNote>{}; // midi -> note waiting for its continuation
+  final open = <int, List<ScoreNote>>{}; // midi -> notes waiting for their continuation
   for (final n in notes) {
     if (n.tieStop) {
-      final from = open.remove(n.midi);
-      if (from != null && (n.onset - from.end).abs() <= 10) n.tiedFrom = from;
+      // The tied note must end where this one starts; prefer the same voice
+      // and staff when two voices hold the same key.
+      final candidates = open[n.midi]?.where((f) => (n.onset - f.end).abs() <= 10).toList() ?? const [];
+      ScoreNote? pick(bool Function(ScoreNote) test) => candidates.where(test).firstOrNull;
+      final from = pick((f) => f.voice == n.voice && f.staff == n.staff) ?? pick((f) => f.voice == n.voice) ?? candidates.firstOrNull;
+      if (from != null) {
+        n.tiedFrom = from;
+        open[n.midi]!.remove(from);
+      }
     }
-    if (n.tieStart) open[n.midi] = n;
+    if (n.tieStart) {
+      final waiting = open[n.midi] ??= [];
+      waiting.removeWhere((f) => f.end < n.onset - 10); // never continued
+      waiting.add(n);
+    }
   }
 }
 
@@ -597,13 +1111,14 @@ void _computeAccidentals(Score score) {
     final key = keyAlterations(score.measures[mi].fifths);
     final state = [<int, int>{}, <int, int>{}]; // per staff: diatonic -> alter
     for (final n in ns) {
-      final current = state[n.staff][n.pitch.diatonic] ?? key[n.pitch.step];
+      final w = n.written;
+      final current = state[n.staff][w.diatonic] ?? key[w.step];
       if (n.tieStop && n.tiedFrom != null) {
-        state[n.staff][n.pitch.diatonic] = n.pitch.alter;
+        state[n.staff][w.diatonic] = w.alter;
         continue;
       }
-      if (n.pitch.alter != current) n.accidental = accidentalForAlter(n.pitch.alter);
-      state[n.staff][n.pitch.diatonic] = n.pitch.alter;
+      if (w.alter != current) n.accidental = accidentalForAlter(w.alter);
+      state[n.staff][w.diatonic] = w.alter;
     }
   }
 }
@@ -681,8 +1196,8 @@ void _computeStems(Score score) {
   StemDir naturalDir(List<ScoreNote> notes) {
     final clef = score.clefAt(notes.first.staff, notes.first.onset);
     final middle = clef.bottomLine + 4;
-    final hi = notes.map((n) => n.pitch.diatonic).reduce((a, b) => a > b ? a : b);
-    final lo = notes.map((n) => n.pitch.diatonic).reduce((a, b) => a < b ? a : b);
+    final hi = notes.map((n) => n.written.diatonic).reduce((a, b) => a > b ? a : b);
+    final lo = notes.map((n) => n.written.diatonic).reduce((a, b) => a < b ? a : b);
     return (hi - middle) > (middle - lo) ? StemDir.down : StemDir.up;
   }
 
