@@ -174,6 +174,32 @@ void main() {
     });
   });
 
+  test('cross-staff slur whose stop comes first in the file still pairs', () {
+    // Upper staff (stop on beat 3) is written before the lower staff (start on beat 1).
+    final s = scoreOf(['<attributes><staves>2</staves></attributes>'
+        '<note><rest/><duration>2</duration><type>half</type><staff>1</staff></note>'
+        '<note><pitch><step>E</step><octave>5</octave></pitch><duration>2</duration><type>half</type><staff>1</staff>'
+        '<notations><slur type="stop" number="1"/></notations></note>'
+        '<backup><duration>4</duration></backup>'
+        '<note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><type>half</type><staff>2</staff>'
+        '<notations><slur type="start" number="1"/></notations></note>'
+        '<note><rest/><duration>2</duration><type>half</type><staff>2</staff></note>']);
+    final byId = {for (final n in s.notes) n.id: n};
+    final slur = s.slurs.single;
+    expect((byId[slur.from]!.pitch.toString(), byId[slur.to]!.pitch.toString()), ('C3', 'E5'));
+  });
+
+  test('same-number slurs on both staves at once stay on their staves', () {
+    String n(String step, int oct, int staff, String slur) =>
+        '<note><pitch><step>$step</step><octave>$oct</octave></pitch><duration>2</duration><type>half</type>'
+        '<staff>$staff</staff><notations><slur type="$slur" number="1"/></notations></note>';
+    final s = scoreOf(['<attributes><staves>2</staves></attributes>'
+        '${n('D', 4, 1, 'start')}${n('C', 4, 1, 'stop')}<backup><duration>4</duration></backup>'
+        '${n('F', 3, 2, 'start')}${n('E', 3, 2, 'stop')}']);
+    final byId = {for (final n in s.notes) n.id: n};
+    expect(s.slurs.map((sl) => (byId[sl.from]!.pitch.toString(), byId[sl.to]!.pitch.toString())), [('D4', 'C4'), ('F3', 'E3')]);
+  });
+
   test('transposing part: written pitch is drawn, sounding pitch is played', () {
     final s = scoreOf(['<attributes><transpose><diatonic>0</diatonic><chromatic>0</chromatic><octave-change>-1</octave-change></transpose></attributes>'
         '${whole('E', 3)}']);

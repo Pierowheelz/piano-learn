@@ -932,6 +932,7 @@ class _SystemPainter {
         i = j + 1;
         if (b.measure < line.first || a.measure > line.last) continue;
         final inLine = ns.sublist(ns.indexOf(a), j + 1).where((n) => n.measure >= line.first && n.measure <= line.last).toList();
+        if (inLine.isEmpty) continue; // the line falls inside the 8va but this staff only rests
         final first = inLine.first, last = inLine.last;
         final x0 = first == a ? headX(first) - 0.3 : line.headerWidth + 0.2;
         final continues = last != b;
@@ -990,7 +991,7 @@ class _SystemPainter {
     for (final pm in score.pedals) {
       if (pm.end <= line.startTick || pm.start >= line.endTick) continue;
       final startsHere = pm.start >= line.startTick;
-      final endsHere = pm.end < line.endTick;
+      final endsHere = pm.end <= line.endTick; // a release at the line's end is drawn here
       final x0 = startsHere ? line.xForTick(pm.start.toDouble()) - ScoreLayout.headWidth / 2 : line.headerWidth;
       final x1 = endsHere ? line.xForTick(pm.end.toDouble()) - ScoreLayout.headWidth / 2 : line.width;
       if (!pm.line) {

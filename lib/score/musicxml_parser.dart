@@ -498,7 +498,9 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
 
     // Octave lines: each note takes the last line started or stopped on its
     // staff at or before its onset (MusicXML pitches are the sounding ones).
-    final shifts = [...sm.shifts]..sort((a, b) => a.$1 - b.$1); // stable: document order at equal ticks
+    final shifts = [
+      for (final (_, e) in (sm.shifts.indexed.toList()..sort((a, b) => a.$2.$1 != b.$2.$1 ? a.$2.$1 - b.$2.$1 : a.$1 - b.$1))) e,
+    ]; // by tick, document order at equal ticks
     int shiftAt(int staff, int tick) {
       var v = shiftCarry[staff];
       for (final (t, s, octaves) in shifts) {
@@ -940,15 +942,10 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     for (final (tick, bpm) in m.tempos) {
       if (tempos.lastOrNull?.bpm != bpm) tempos.add(TempoChange(start + tick, bpm));
     }
+    final slurEnds = <(int onset, int id, _SlurEnd e)>[];
     for (final n in m.notes) {
-      // Slurs pair up in document order by number (stops first, so one can
-      // end and the next begin on the same note).
-      for (final e in n.slurs.where((e) => !e.start)) {
-        final from = openSlurs.remove(e.number);
-        if (from != null) slurs.add(Slur(from.$1, id, above: from.$2 ?? e.above, dashed: from.$3));
-      }
-      for (final e in n.slurs.where((e) => e.start)) {
-        openSlurs[e.number] = (id, e.above, e.dashed);
+      for (final e in n.slurs) {
+        slurEnds.add((n.onset, id, e));
       }
       notes.add(ScoreNote(
         id: id++,
@@ -970,6 +967,31 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
         octaveShift: n.octaveShift,
         marks: n.marks,
       ));
+    }
+    // Slurs pair up by number in document order, stops before starts on the
+    // same note (one can end and the next begin there). A cross-staff slur's
+    // stop can come first in the file: it waits for a start earlier in time.
+    final waiting = <int, (int onset, int id)>{};
+    for (var i = 0; i < slurEnds.length;) {
+      final noteId = slurEnds[i].$2;
+      final ends = [for (; i < slurEnds.length && slurEnds[i].$2 == noteId; i++) slurEnds[i]];
+      for (final (onset, _, e) in ends.where((x) => !x.$3.start)) {
+        final from = openSlurs.remove(e.number);
+        if (from != null) {
+          slurs.add(Slur(from.$1, noteId, above: from.$2 ?? e.above, dashed: from.$3));
+        } else {
+          waiting[e.number] = (onset, noteId);
+        }
+      }
+      for (final (onset, _, e) in ends.where((x) => x.$3.start)) {
+        final stop = waiting[e.number];
+        if (stop != null && onset < stop.$1) {
+          waiting.remove(e.number);
+          slurs.add(Slur(noteId, stop.$2, above: e.above, dashed: e.dashed));
+        } else {
+          openSlurs[e.number] = (noteId, e.above, e.dashed);
+        }
+      }
     }
     for (final g in m.graces) {
       final shown = g.shown ?? g.pitch;

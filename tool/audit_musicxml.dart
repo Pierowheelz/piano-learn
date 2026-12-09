@@ -22,6 +22,11 @@ const handled = {
   'sound', 'metronome', 'per-minute', 'beat-unit', 'beat-unit-dot', 'barline', 'repeat', 'ending', 'note',
   'grace', 'chord', 'cue', 'staff', 'voice', 'type', 'dot', 'rest', 'display-step', 'display-octave', 'pitch',
   'step', 'alter', 'octave', 'tie', 'notations', 'fingering', 'accidental', 'stem', 'beam', 'technical',
+  'octave-shift', 'slur', 'tuplet', 'tuplet-actual', 'tuplet-number', 'time-modification', 'actual-notes',
+  'normal-notes', 'normal-type', 'articulations', 'staccato', 'staccatissimo', 'spiccato', 'accent',
+  'strong-accent', 'tenuto', 'detached-legato', 'fermata', 'ornaments', 'trill-mark', 'mordent',
+  'inverted-mordent', 'turn', 'inverted-turn', 'delayed-turn', 'arpeggiate', 'pedal', 'segno', 'coda', 'words', 'transpose',
+  'diatonic', 'chromatic', 'octave-change',
   // presentation-only data with no musical effect
   'bar-style', 'software', 'encoding-date', 'supports', 'scaling', 'millimeters', 'tenths', 'page-layout',
   'page-height', 'page-width', 'page-margins', 'left-margin', 'right-margin', 'top-margin', 'bottom-margin',
