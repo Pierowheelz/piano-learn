@@ -25,8 +25,10 @@ class ScoreStyle {
     required this.loopMarker,
     required this.labelBg,
     required this.labelInk,
+    required this.labelAccent,
   });
   final Color ink, wrong, loopTint, loopMarker, labelBg, labelInk;
+  final Color labelAccent; // finger numbers in the tap label
 }
 
 /// Paints a run of system lines starting at [linePos] (fractional while
@@ -44,7 +46,12 @@ class ScorePainter extends CustomPainter {
     required this.glyphs,
     this.labelled = const {},
     this.labelsVersion = 0,
+    this.fingers = const {},
+    this.showFingering = false,
+    this.fingerVisible = _always,
   });
+
+  static bool _always(ScoreNote _) => true;
 
   final ScoreLayout layout;
   final double sp;
@@ -57,6 +64,9 @@ class ScorePainter extends CustomPainter {
   final GlyphCache glyphs;
   final Set<int> labelled; // ids of notes showing their names
   final int labelsVersion; // bump when [labelled] changes
+  final Map<int, int> fingers; // note id -> suggested finger, 1 = thumb
+  final bool showFingering; // finger numbers on every note
+  final bool Function(ScoreNote) fingerVisible; // false for the hand not being practised
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   static const double lineGap = 1.0; // spaces between systems
@@ -72,7 +82,12 @@ class ScorePainter extends CustomPainter {
       if (y > size.height) break;
       systems.add(_SystemPainter(this, canvas, layout.lines[li], Offset(leftMargin * sp, y))..paint());
     }
-    // Labels last so a neighbouring system can't paint over them.
+    // Fingering and labels last so a neighbouring system can't paint over them.
+    if (showFingering) {
+      for (final s in systems) {
+        s.paintFingering();
+      }
+    }
     if (labelled.isNotEmpty) {
       for (final s in systems) {
         s.paintLabels(size.height);
@@ -88,7 +103,10 @@ class ScorePainter extends CustomPainter {
       old.sp != sp ||
       old.loop != loop ||
       old.labelsVersion != labelsVersion ||
-      old.style.ink != style.ink;
+      old.showFingering != showFingering ||
+      !identical(old.fingers, fingers) ||
+      old.style.ink != style.ink ||
+      old.style.labelAccent != style.labelAccent;
 }
 
 class _Chord {
@@ -128,6 +146,8 @@ class _SystemPainter {
   /// Staff-space y of a diatonic step on [staff] at [tick].
   double yFor(int diatonic, int staff, int tick) => p.layout.yFor(diatonic, staff, tick);
 
+  List<_Chord> chords = const []; // set by [paint], with stems and beams resolved
+
   void paint() {
     _loopShading();
     _staves();
@@ -136,7 +156,7 @@ class _SystemPainter {
       _measureFurniture(lm);
     }
     final notes = score.notes.where((n) => n.measure >= line.first && n.measure <= line.last);
-    final chords = chordsOf(notes).values.map((ns) => _Chord(ns..sort((a, b) => a.pitch.diatonic - b.pitch.diatonic))).toList()
+    chords = chordsOf(notes).values.map((ns) => _Chord(ns..sort((a, b) => a.pitch.diatonic - b.pitch.diatonic))).toList()
       ..sort((a, b) => a.n.onset - b.n.onset);
     for (final c in chords) {
       _prepareChord(c);
@@ -544,19 +564,22 @@ class _SystemPainter {
       (groups[(n.staff, n.onset)] ??= []).add(n);
     }
     for (final MapEntry(key: (staff, onset), value: ns) in groups.entries) {
-      ns.sort((a, b) => b.midi - a.midi);
+      // High to low; on a shared key the struck note (which has the finger) first.
+      ns.sort((a, b) => a.midi != b.midi ? b.midi - a.midi : (a.tiedFrom == null ? 0 : 1) - (b.tiedFrom == null ? 0 : 1));
       final seen = <int>{};
-      final names = [for (final n in ns) if (seen.add(n.midi)) n.pitch.name];
-      final tp = TextPainter(
-        text: TextSpan(
-          text: names.join('\n'),
-          style: TextStyle(color: p.style.labelInk, fontSize: sp * 1.25, fontWeight: FontWeight.w600, height: 1.1),
-        ),
-        textAlign: TextAlign.center,
-        textDirection: TextDirection.ltr,
-      )..layout();
+      final rows = [for (final n in ns) if (seen.add(n.midi)) n];
+      TextPainter column(String text, Color color, FontWeight weight) => TextPainter(
+            text: TextSpan(text: text, style: TextStyle(color: color, fontSize: sp * 1.25, fontWeight: weight, height: 1.1)),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+          )..layout();
+      final tp = column(rows.map((n) => n.pitch.name).join('\n'), p.style.labelInk, FontWeight.w600);
+      // Finger beside each name; blank for a tie continuation.
+      final fingers = [for (final n in rows) p.fingers[n.id]?.toString() ?? ''];
+      final fp = fingers.every((f) => f.isEmpty) ? null : column(fingers.join('\n'), p.style.labelAccent, FontWeight.w700);
+      final gap = fp == null ? 0.0 : sp * 0.5;
       final pad = sp * 0.3;
-      final w = tp.width + 2 * pad, h = tp.height + 2 * pad;
+      final w = tp.width + gap + (fp?.width ?? 0) + 2 * pad, h = tp.height + 2 * pad;
       final cx = X(line.measureAt(ns.first.measure).onsetX[onset]! + ScoreLayout.headWidth / 2);
       final ys = ns.map((n) => yFor(n.pitch.diatonic, staff, onset));
       final below = score.staffCount == 2 && staff == 1;
@@ -567,6 +590,79 @@ class _SystemPainter {
       final rect = Rect.fromLTWH(cx - w / 2, top, w, h);
       canvas.drawRRect(RRect.fromRectAndRadius(rect, Radius.circular(sp * 0.4)), Paint()..color = p.style.labelBg);
       tp.paint(canvas, Offset(rect.left + pad, rect.top + pad));
+      fp?.paint(canvas, Offset(rect.left + pad + tp.width + gap, rect.top + pad));
+    }
+  }
+
+  static final _digits = <(int, double, Color), TextPainter>{}; // finger, font size, colour
+
+  TextPainter _digit(int finger, double size, Color color) {
+    if (_digits.length > 40) {
+      // Sizes and colours change rarely.
+      for (final tp in _digits.values) {
+        tp.dispose();
+      }
+      _digits.clear();
+    }
+    return _digits.putIfAbsent(
+      (finger, size, color),
+      () => TextPainter(
+        text: TextSpan(text: '$finger', style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w700, height: 1.0)),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+    );
+  }
+
+  /// Suggested finger numbers: above the upper staff's notes, below the lower
+  /// staff's, one per key with the highest key's finger on top.
+  void paintFingering() {
+    final groups = <(int, int), List<ScoreNote>>{};
+    for (final n in score.notes) {
+      if (n.measure < line.first || n.measure > line.last) continue;
+      if (n.tiedFrom != null || !p.fingers.containsKey(n.id) || p.labelled.contains(n.id) || !p.fingerVisible(n)) continue;
+      (groups[(n.staff, n.onset)] ??= []).add(n);
+    }
+    if (groups.isEmpty) return;
+    final chordsAt = <(int, int), List<_Chord>>{};
+    for (final c in chords) {
+      (chordsAt[(c.n.staff, c.n.onset)] ??= []).add(c);
+    }
+    final color = ink.withValues(alpha: 0.85);
+    for (final MapEntry(key: (staff, onset), value: ns) in groups.entries) {
+      ns.sort((a, b) => b.midi - a.midi);
+      final seen = <int>{};
+      final digits = [for (final n in ns) if (seen.add(n.midi)) p.fingers[n.id]!];
+      final k = digits.length;
+      // Digit spacing and half height in spaces; smaller for big chords.
+      final (pitch, half, size) = k >= 3 ? (0.95, 0.5, sp * 1.05) : (1.15, 0.6, sp * 1.3);
+      final below = score.staffCount == 2 && staff == 1;
+      final dir = below ? 1.0 : -1.0; // away from the staff
+      final ys = ns.map((n) => yFor(n.pitch.diatonic, staff, onset));
+      final top = staffTopY(staff);
+      final headSide = below ? ys.reduce(math.max) + 1.2 : ys.reduce(math.min) - 1.2;
+      // Nearest digit's centre: clear of the head and off the staff lines.
+      var near = below ? math.max(headSide, top + 4 + 1.0) : math.min(headSide, top - 1.0);
+      // Stems on the digits' side, and beams the stack would run into.
+      final stemmed = (chordsAt[(staff, onset)] ?? const <_Chord>[]).where((c) => c.n.value.quarters < 4 && c.up != below);
+      for (final c in stemmed.where((c) => c.beamed)) {
+        final inner = c.tipY - dir * (0.5 + (c.n.beams.length - 1) * 0.75); // beam edge nearest the notes
+        final stackNear = near - dir * half, stackFar = near + dir * ((k - 1) * pitch + half);
+        final overlaps = below ? stackFar > inner - 0.2 && stackNear < c.tipY + 0.2 : stackFar < inner + 0.2 && stackNear > c.tipY - 0.2;
+        if (overlaps) near = c.tipY + dir * 0.9;
+      }
+      // Keep the stack inside this system's margin, even if it then sits on the
+      // staff or the beam: the playing line is at the very top of the view,
+      // and the neighbouring system's fingers are just past the margin.
+      final reach = (k - 1) * pitch + half;
+      near = below ? math.min(near, p.layout.systemHeight - reach) : math.max(near, reach);
+      final nudge = stemmed.isEmpty ? 0.0 : (below ? 0.15 : -0.15);
+      final cx = X(line.measureAt(ns.first.measure).onsetX[onset]! + ScoreLayout.headWidth / 2 + nudge);
+      for (var i = 0; i < k; i++) {
+        // Highest key on top: above the staff it is the farthest digit.
+        final y = below ? near + i * pitch : near - (k - 1 - i) * pitch;
+        final tp = _digit(digits[i], size, color);
+        tp.paint(canvas, Offset(cx - tp.width / 2, Y(y) - tp.height / 2));
+      }
     }
   }
 

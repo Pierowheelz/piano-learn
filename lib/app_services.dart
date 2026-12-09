@@ -10,7 +10,8 @@ import 'practice/piano_synth.dart';
 /// Long-lived app objects shared by every page.
 class AppServices {
   AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.synth, required this.prefs})
-      : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system);
+      : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system),
+        showFingering = ValueNotifier(prefs.getBool('showFingering') ?? false);
 
   final KeyboardState keyboard;
   final MidiConnection midi;
@@ -25,6 +26,14 @@ class AppServices {
   void setThemeMode(ThemeMode mode) {
     themeMode.value = mode;
     prefs.setString('themeMode', mode.name);
+  }
+
+  /// Suggested finger numbers on every note, remembered across songs.
+  final ValueNotifier<bool> showFingering;
+
+  void setShowFingering(bool on) {
+    showFingering.value = on;
+    prefs.setBool('showFingering', on);
   }
 }
 

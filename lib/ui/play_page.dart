@@ -5,6 +5,7 @@ import '../app_services.dart';
 import '../library/song_library.dart';
 import '../notation/score_view.dart';
 import '../practice/practice_session.dart';
+import '../score/fingering.dart';
 import '../score/score.dart';
 import 'bar_map.dart';
 import 'connection_panel.dart';
@@ -22,6 +23,7 @@ class PlayPage extends StatefulWidget {
 
 class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
   PracticeSession? _session;
+  Map<int, int> _fingers = const {};
   Object? _error;
 
   @override
@@ -34,7 +36,9 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
     try {
       final Score score = await widget.services.library.loadScore(widget.song);
       if (!mounted) return;
+      final fingers = suggestFingering(score);
       setState(() {
+        _fingers = fingers;
         _session = PracticeSession(
           score: score,
           keyboard: widget.services.keyboard,
@@ -86,15 +90,16 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           ? Center(child: Text('Could not open this song:\n$_error', textAlign: TextAlign.center))
           : session == null
               ? const Center(child: CircularProgressIndicator())
-              : _PracticeBody(session: session, services: widget.services),
+              : _PracticeBody(session: session, services: widget.services, fingers: _fingers),
     );
   }
 }
 
 class _PracticeBody extends StatelessWidget {
-  const _PracticeBody({required this.session, required this.services});
+  const _PracticeBody({required this.session, required this.services, required this.fingers});
   final PracticeSession session;
   final AppServices services;
+  final Map<int, int> fingers;
 
   @override
   Widget build(BuildContext context) {
@@ -117,13 +122,16 @@ class _PracticeBody extends StatelessWidget {
         autofocus: true,
         onKeyEvent: (_, e) => computerKeyboardAsPiano(services, e),
         child: Column(children: [
-          _Toolbar(session: session),
+          _Toolbar(session: session, services: services),
           const Divider(height: 1),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: Stack(fit: StackFit.expand, children: [
-                ScoreView(session: session, colors: colors),
+                ValueListenableBuilder(
+                  valueListenable: services.showFingering,
+                  builder: (context, show, _) => ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show),
+                ),
                 _Overlay(session: session),
               ]),
             ),
@@ -139,13 +147,14 @@ class _PracticeBody extends StatelessWidget {
 }
 
 class _Toolbar extends StatelessWidget {
-  const _Toolbar({required this.session});
+  const _Toolbar({required this.session, required this.services});
   final PracticeSession session;
+  final AppServices services;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, services.showFingering]),
       builder: (context, _) {
         final s = session;
         final stats = s.stats;
@@ -222,6 +231,14 @@ class _Toolbar extends StatelessWidget {
               tooltip: 'Repeat a section (drag the handles on the bar strip)',
               selected: s.loopOn,
               onSelected: (on) => s.setLoop(on: on),
+            ),
+            gap,
+            FilterChip(
+              avatar: const Icon(Icons.pin_outlined),
+              label: const Text('Fingering'),
+              tooltip: 'Show suggested finger numbers (1 = thumb)',
+              selected: services.showFingering.value,
+              onSelected: services.setShowFingering,
             ),
             if (s.mode != PracticeMode.listen) ...[
               const SizedBox(width: 24),

@@ -15,13 +15,15 @@ import 'score_painter.dart';
 /// playhead moves to the next line, the view scrolls up by one line.
 ///
 /// When not playing: drag to scroll the whole song, drag the cursor to move
-/// it, tap a note to show its name, long-press a bar to set the repeat end
-/// (then long-press again to set the repeat start).
+/// it, tap a note to show its name and finger, long-press a bar to set the
+/// repeat end (then long-press again to set the repeat start).
 class ScoreView extends StatefulWidget {
-  const ScoreView({super.key, required this.session, required this.colors});
+  const ScoreView({super.key, required this.session, required this.colors, this.fingers = const {}, this.showFingering = false});
 
   final PracticeSession session;
   final NoteColors colors;
+  final Map<int, int> fingers; // note id -> suggested finger
+  final bool showFingering; // finger numbers on every note
 
   @override
   State<ScoreView> createState() => _ScoreViewState();
@@ -160,6 +162,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
         loopMarker: colors.loop,
         labelBg: scheme.inverseSurface.withValues(alpha: 0.9),
         labelInk: scheme.onInverseSurface,
+        labelAccent: scheme.inversePrimary,
       );
 
       return Listener(
@@ -192,6 +195,9 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
                       glyphs: _glyphs,
                       labelled: _labelled,
                       labelsVersion: _labelsVersion,
+                      fingers: widget.fingers,
+                      showFingering: widget.showFingering,
+                      fingerVisible: session.counts,
                     ),
                   ),
                 ),
@@ -223,7 +229,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     return (layout.lines[li], pos.dx / _sp - ScorePainter.leftMargin, (pos.dy - (li - _scroll.value) * _step) / _sp);
   }
 
-  // --- Note names ---------------------------------------------------------
+  // --- Note names and fingers ---------------------------------------------
 
   void _onTap(Offset pos) {
     final hit = _hit(pos);
