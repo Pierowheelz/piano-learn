@@ -59,7 +59,6 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
   double _layoutWidth = -1;
   int _targetLine = 0; // -1 after a manual scroll
   double _sp = 10;
-  int _lineCount = 1;
   Size _size = Size.zero;
   _Pan _pan = _Pan.none;
   SessionState? _lastState;
@@ -69,8 +68,9 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
 
   PracticeSession get session => widget.session;
   Score get score => session.score;
-  double get _step => (_layout!.systemHeight + ScorePainter.lineGap) * _sp;
-  double get _maxScroll => math.max(0, _layout!.lines.length - _lineCount).toDouble();
+  /// Lines differ in height, so scrolling goes through the layout's offsets.
+  double _posBelow(double pos, double pixels) => _layout!.posAt(_layout!.offsetOf(pos) + pixels / _sp);
+  double get _maxScroll => math.max(0, _posBelow(0, _layout!.totalHeight * _sp - _size.height));
 
   @override
   void initState() {
@@ -108,7 +108,7 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
     if (_layout == null || _pan == _Pan.cursor) return;
     final line = _playheadLine;
     final s = _scroll.value;
-    final inView = line > s - 0.6 && line < s + _size.height / _step - 0.4;
+    final inView = line > s - 0.6 && line + 0.4 < _posBelow(s, _size.height);
     if (session.running ? line == _targetLine : inView) return;
     _scrollTo(line);
   }
@@ -138,9 +138,9 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
     }
   }
 
-  void _scrollBy(double lines) {
+  void _scrollBy(double pixels) {
     final hi = math.max(_maxScroll, _scroll.value);
-    _scroll.value = (_scroll.value + lines).clamp(0.0, hi);
+    _scroll.value = _posBelow(_scroll.value, pixels).clamp(0.0, hi);
     _targetLine = -1;
   }
 
@@ -200,13 +200,10 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final h = constraints.maxHeight, w = constraints.maxWidth;
-      // Probe system height with a cheap layout of the right staff count.
-      final sysSpaces = (_layout?.top ?? ScoreLayout.topFor(score)) + 4 + (score.staffCount == 2 ? ScoreLayout.staffGap + 4 : 0) + ScoreLayout.bottomMargin + ScorePainter.lineGap;
-      final sp = (h / (3 * sysSpaces)).clamp(9.0, 16.0);
-      final lineCount = math.max(1, (h / (sysSpaces * sp)).floor());
+      // About three systems of typical height in view.
+      final sp = (h / (3 * ScoreLayout.typicalStep(score))).clamp(9.0, 16.0);
       final lineWidth = w / sp - ScorePainter.leftMargin - 1.0;
       _sp = sp;
-      _lineCount = lineCount;
       _size = Size(w, h);
       if (_layout == null || (_layoutWidth - lineWidth).abs() > 0.5) {
         _layout = ScoreLayout(score, lineWidth);
@@ -229,7 +226,7 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
 
       return Listener(
         onPointerSignal: (e) {
-          if (e is PointerScrollEvent && !session.running) _scrollBy(e.scrollDelta.dy / _step);
+          if (e is PointerScrollEvent && !session.running) _scrollBy(e.scrollDelta.dy);
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -291,9 +288,11 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
   /// The line under [pos] and the position within it, in staff spaces.
   (SystemLine, double x, double y)? _hit(Offset pos) {
     final layout = _layout!;
-    final li = (_scroll.value + pos.dy / _step).floor();
+    final y = layout.offsetOf(_scroll.value) + pos.dy / _sp;
+    final li = layout.posAt(y).floor();
     if (li < 0 || li >= layout.lines.length) return null;
-    return (layout.lines[li], pos.dx / _sp - ScorePainter.leftMargin, (pos.dy - (li - _scroll.value) * _step) / _sp);
+    final line = layout.lines[li];
+    return (line, pos.dx / _sp - ScorePainter.leftMargin, y - line.y);
   }
 
   // --- Note names and fingers ---------------------------------------------
@@ -307,7 +306,7 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
     for (final n in score.notes) {
       if (n.measure < line.first || n.measure > line.last) continue;
       final cx = line.measureAt(n.measure).onsetX[n.onset]! + ScoreLayout.headWidth / 2;
-      final cy = _layout!.yFor(n.written.diatonic, n.staff, n.onset);
+      final cy = _layout!.yFor(line, n.written.diatonic, n.staff, n.onset);
       final d = math.sqrt(math.pow(cx - x, 2) + math.pow(cy - y, 2));
       if (d < bestD) {
         bestD = d;
@@ -373,7 +372,7 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
   void _onPanUpdate(DragUpdateDetails d) {
     switch (_pan) {
       case _Pan.scroll:
-        _scrollBy(-d.delta.dy / _step);
+        _scrollBy(-d.delta.dy);
       case _Pan.cursor:
         // Stay inside the view so the score doesn't run away under the finger.
         final pos = Offset(d.localPosition.dx, d.localPosition.dy.clamp(0.0, _size.height - 1));
@@ -388,10 +387,31 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
 
   void _onPanEnd(DragEndDetails d) {
     if (_pan == _Pan.scroll) {
-      final v = -d.velocity.pixelsPerSecond.dy / _step; // lines per second
-      final hi = math.max(_maxScroll, _scroll.value);
-      if (v.abs() > 0.3) _scroll.animateWith(BoundedFrictionSimulation(0.135, _scroll.value, v, 0, hi));
+      final layout = _layout!;
+      final line = layout.lines[_scroll.value.floor().clamp(0, layout.lines.length - 1)];
+      final v = -d.velocity.pixelsPerSecond.dy / _sp; // staff spaces per second
+      final hi = layout.offsetOf(math.max(_maxScroll, _scroll.value));
+      if (v.abs() > 0.3 * line.step) {
+        _scroll.animateWith(_LinePosSimulation(layout, BoundedFrictionSimulation(0.135, layout.offsetOf(_scroll.value), v, 0, hi)));
+      }
     }
     _pan = _Pan.none;
   }
+}
+
+/// Runs [inner] in staff spaces and reports line positions, so a fling keeps
+/// an even pace across lines of different heights.
+class _LinePosSimulation extends Simulation {
+  _LinePosSimulation(this.layout, this.inner);
+  final ScoreLayout layout;
+  final Simulation inner;
+
+  @override
+  double x(double time) => layout.posAt(inner.x(time));
+
+  @override
+  double dx(double time) => inner.dx(time) / layout.lines[x(time).floor().clamp(0, layout.lines.length - 1)].step;
+
+  @override
+  bool isDone(double time) => inner.isDone(time);
 }

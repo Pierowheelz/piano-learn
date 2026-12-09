@@ -3,14 +3,16 @@
 //
 //   RENDER_DIR=/tmp/render RENDER_SONGS="public/mountain_king.mxl:58,public/twinkle.musicxml" flutter test test/render_scores_test.dart
 //
-// Each entry is <file under assets/catalogue>[:<bar number>]; five lines are
-// drawn starting with the line that holds that bar (default: the first).
+// Each entry is <file under assets/catalogue>[:<bar number>], or an exercise
+// id such as exercise=scale:F-major:both:2oct; five lines are drawn starting with
+// the line that holds that bar (default: the first).
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:piano_learn/exercises/exercises.dart';
 import 'package:piano_learn/notation/glyphs.dart';
 import 'package:piano_learn/notation/score_layout.dart';
 import 'package:piano_learn/notation/score_painter.dart';
@@ -26,8 +28,9 @@ void main() {
     await (FontLoader('Bravura')..addFont(Future.value(ByteData.sublistView(font)))).load();
     Directory(dir!).createSync(recursive: true);
     for (final entry in songs) {
-      final [file, ...rest] = entry.split(':');
-      final score = parseScoreBytes(File('assets/catalogue/$file').readAsBytesSync(), fileName: file);
+      final exercise = entry.startsWith('exercise=') ? ExerciseSpec.tryParse(entry.substring(9)) : null;
+      final [file, ...rest] = exercise == null ? entry.split(':') : [entry.substring(9).replaceAll(':', '_')];
+      final score = exercise?.build() ?? parseScoreBytes(File('assets/catalogue/$file').readAsBytesSync(), fileName: file);
       final sp = double.tryParse(Platform.environment['RENDER_SP'] ?? '') ?? 9.0;
       final lines = int.tryParse(Platform.environment['RENDER_LINES'] ?? '') ?? 5;
       final lineWidth = double.tryParse(Platform.environment['RENDER_WIDTH'] ?? '') ?? 120.0;
@@ -53,8 +56,10 @@ void main() {
         loop: null,
         version: 0,
         glyphs: GlyphCache(),
+        dynamics: const DynamicsOverlay(report: null, followed: Color(0xFF000000), notFollowed: Color(0xFF000000)),
       );
-      final size = Size((lineWidth + ScorePainter.leftMargin + 1) * sp, painter.lineStep * lines);
+      final shown = layout.lines.skip(first).take(lines);
+      final size = Size((lineWidth + ScorePainter.leftMargin + 1) * sp, shown.fold(0.0, (h, l) => h + l.step) * sp);
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..drawColor(const Color(0xFFFFFFFF), BlendMode.src);
       painter.paint(canvas, size);

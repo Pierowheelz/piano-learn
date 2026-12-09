@@ -122,10 +122,10 @@ void main() {
 
     test('room is left above the staff only when there are chord symbols', () {
       final twinkle = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
-      expect(ScoreLayout(twinkle, 80).top, ScoreLayout.topMargin);
-      final layout = ScoreLayout(leadSheet(), 80);
-      expect(layout.top, greaterThan(ScoreLayout.topMargin));
-      expect(layout.staffTop(0), layout.top);
+      expect(ScoreLayout(twinkle, 80).lines.first.above, ScoreLayout.topMargin);
+      final line = ScoreLayout(leadSheet(), 80).lines.first;
+      expect(line.above, greaterThan(ScoreLayout.topMargin));
+      expect(line.staffTop(0), line.above);
     });
   });
 

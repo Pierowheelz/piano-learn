@@ -96,16 +96,13 @@ class ScorePainter extends CustomPainter {
   final int now; // session clock (microseconds), for fading wrong notes
 
   static const double leftMargin = 1.8; // spaces, room for the brace
-  static const double lineGap = 1.0; // spaces between systems
-
-  double get lineStep => (layout.systemHeight + lineGap) * sp;
-
   @override
   void paint(Canvas canvas, Size size) {
     final first = linePos.floor();
+    final top = layout.offsetOf(linePos);
     final systems = <_SystemPainter>[];
     for (var li = math.max(0, first); li < layout.lines.length; li++) {
-      final y = (li - linePos) * lineStep;
+      final y = (layout.lines[li].y - top) * sp;
       if (y > size.height) break;
       systems.add(_SystemPainter(this, canvas, layout.lines[li], Offset(leftMargin * sp, y))..paint());
     }
@@ -169,14 +166,15 @@ class _SystemPainter {
     ..color = ink
     ..strokeWidth = math.max(1, sp * 0.11);
 
-  double staffTopY(int staff) => p.layout.staffTop(staff);
+  double staffTopY(int staff) => line.staffTop(staff);
   double get systemTop => staffTopY(0);
   double get systemBottom => staffTopY(score.staffCount - 1) + 4;
 
   /// Staff-space y of a diatonic step on [staff] at [tick].
-  double yFor(int diatonic, int staff, int tick) => p.layout.yFor(diatonic, staff, tick);
+  double yFor(int diatonic, int staff, int tick) => p.layout.yFor(line, diatonic, staff, tick);
 
   List<_Chord> chords = const []; // set by [paint], with stems and beams resolved
+  final octaveLines = <(double x0, double x1, double top, double bottom)>[]; // drawn 8va text and lines
 
   void paint() {
     _loopShading();
@@ -457,16 +455,8 @@ class _SystemPainter {
       }
     }
     final x1 = g.first.stemX, x2 = g.last.stemX;
-    var slope = x2 == x1 ? 0.0 : (g.last.nearY - g.first.nearY) / (x2 - x1);
-    slope = slope.clamp(-0.18, 0.18);
+    final (slope, offset) = ScoreLayout.beamLine([for (final c in g) c.nearY], [for (final c in g) c.stemX], up);
     double beamY(double x, double offset) => g.first.nearY + offset + slope * (x - x1);
-    // Shift the beam so every stem is at least 3 spaces long.
-    var offset = up ? -3.5 : 3.5;
-    for (final c in g) {
-      final y = beamY(c.stemX, offset);
-      if (up && y > c.nearY - 3.0) offset -= y - (c.nearY - 3.0);
-      if (!up && y < c.nearY + 3.0) offset += (c.nearY + 3.0) - y;
-    }
     for (final c in g) {
       c.tipY = beamY(c.stemX, offset);
     }
@@ -922,7 +912,8 @@ class _SystemPainter {
   void _graces() {
     final groups = <(int, int, int), List<GraceNote>>{};
     for (final g in score.graceNotes) {
-      if (g.onset < line.startTick || g.onset > line.endTick) continue;
+      // Leading into the next line's first note: drawn there, not here.
+      if (g.onset < line.startTick || g.onset > line.endTick || (g.onset == line.endTick && line.last < score.measures.length - 1)) continue;
       (groups[(g.staff, g.voice, g.onset)] ??= []).add(g);
     }
     const scale = ScoreLayout.graceScale;
@@ -1053,6 +1044,7 @@ class _SystemPainter {
         final baseline = above ? y : y + h;
         final w = p.glyphs.paint(canvas, glyph, Offset(X(x0), Y(baseline)), size, ink) / sp;
         final ly = above ? y - h / 2 : y + h / 2;
+        octaveLines.add((x0, math.max(x1, x0 + w), baseline - h - 0.1, baseline + 0.2));
         final paint = Paint()
           ..color = ink
           ..strokeWidth = math.max(1, sp * 0.1);
@@ -1073,7 +1065,7 @@ class _SystemPainter {
     for (final c in chords.where((c) => c.n.staff == staff)) {
       y = math.max(y, chordBottom(c) + 1.8);
     }
-    y = math.min(y, p.layout.systemHeight + 0.6);
+    y = math.min(y, line.height + 0.6);
     final paint = Paint()
       ..color = ink
       ..strokeWidth = math.max(1, sp * 0.1);
@@ -1247,7 +1239,7 @@ class _SystemPainter {
       // staff or the beam: the playing line is at the very top of the view,
       // and the neighbouring system's fingers are just past the margin.
       final reach = (k - 1) * pitch + half;
-      near = below ? math.min(near, p.layout.systemHeight - reach) : math.max(near, reach);
+      near = below ? math.min(near, line.height - reach) : math.max(near, reach);
       final nudge = stemmed.isEmpty ? 0.0 : (below ? 0.15 : -0.15);
       final cx = X(line.measureAt(ns.first.measure).onsetX[onset]! + ScoreLayout.headWidth / 2 + nudge);
       for (var i = 0; i < k; i++) {
@@ -1294,11 +1286,10 @@ class CursorPainter extends CustomPainter {
   static Rect rectFor(ScoreLayout layout, double sp, double t, double linePos) {
     final li = layout.lineForTick(math.max(0, t));
     final line = layout.lines[li];
-    final step = (layout.systemHeight + ScorePainter.lineGap) * sp;
-    final y0 = (li - linePos) * step;
+    final y0 = (line.y - layout.offsetOf(linePos)) * sp;
     final x = (ScorePainter.leftMargin + line.xForTick(t)) * sp;
-    final top = y0 + (layout.staffTop(0) - 1.5) * sp;
-    final bottom = y0 + (layout.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
+    final top = y0 + (line.staffTop(0) - 1.5) * sp;
+    final bottom = y0 + (line.staffTop(layout.score.staffCount - 1) + 5.5) * sp;
     return Rect.fromLTRB(x - sp * 0.3, top, x + sp * 0.3, bottom);
   }
 

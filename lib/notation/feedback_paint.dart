@@ -92,13 +92,16 @@ extension _FeedbackPaint on _SystemPainter {
             math.min(math.min(c.nearY, c.farY), c.n.value.quarters < 4 ? c.tipY : c.nearY) - 0.6,
             math.max(math.max(c.nearY, c.farY), c.n.value.quarters < 4 ? c.tipY : c.nearY) + 0.6,
           ),
+      for (final (a, b, top, bottom) in octaveLines)
+        if (b >= x0 && a <= x1) (top, bottom),
     ];
     bool free(double y) => taken.every((t) => y + 0.8 < t.$1 || y - 0.8 > t.$2);
     final top = staffTopY(staff);
     if (score.staffCount == 2 && ((staff == 0 && below) || (staff == 1 && !below))) {
       // Between the staves: the middle of the gap, else the nearest free spot in it.
-      final mid = staffTopY(0) + 4 + ScoreLayout.staffGap / 2;
-      for (var d = 0.0; d <= 1.6; d += 0.4) {
+      final gapTop = staffTopY(0) + 4, gapBottom = staffTopY(1);
+      final mid = (gapTop + gapBottom) / 2;
+      for (var d = 0.0; d <= (gapBottom - gapTop) / 2 - 0.9; d += 0.2) {
         if (free(mid + d)) return mid + d;
         if (free(mid - d)) return mid - d;
       }
