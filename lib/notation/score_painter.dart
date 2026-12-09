@@ -14,11 +14,19 @@ import 'score_layout.dart';
 
 part 'feedback_paint.dart';
 
-/// A key the player pressed that wasn't expected: drawn as a red dot.
+/// A key the player pressed that wasn't expected: drawn as a red dot that
+/// fades after a moment so it doesn't hide the music.
 class WrongNote {
-  const WrongNote(this.tick, this.midi);
+  const WrongNote(this.tick, this.midi, [this.at = 0]);
   final double tick;
   final int midi;
+  final int at; // session clock (microseconds) when it was played
+
+  static const holdMicros = 200000, fadeMicros = 300000;
+  static const fadeTotal = Duration(microseconds: holdMicros + fadeMicros);
+
+  /// Full strength for 0.2 s, then fades to 20% over 0.3 s.
+  double opacityAt(int now) => 1 - 0.8 * ((now - at - holdMicros) / fadeMicros).clamp(0.0, 1.0);
 }
 
 /// Visual style and practice state the painter needs.
@@ -58,6 +66,7 @@ class ScorePainter extends CustomPainter {
     this.dynamics,
     this.feedbackVersion = 0,
     this.chordColor,
+    this.now = 0,
   });
 
   static bool _always(ScoreNote _) => true;
@@ -83,6 +92,8 @@ class ScorePainter extends CustomPainter {
   /// Colour of chord symbol [index] in Score.chords (chord practice marks
   /// played and missed changes); null = ink.
   final Color? Function(int index)? chordColor;
+
+  final int now; // session clock (microseconds), for fading wrong notes
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   static const double lineGap = 1.0; // spaces between systems
@@ -122,6 +133,7 @@ class ScorePainter extends CustomPainter {
       old.showFingering != showFingering ||
       old.feedbackVersion != feedbackVersion ||
       old.chordColor != chordColor ||
+      (old.now != now && wrongNotes.isNotEmpty) ||
       !identical(old.fingers, fingers) ||
       old.style.ink != style.ink ||
       old.style.labelAccent != style.labelAccent;
@@ -1248,9 +1260,9 @@ class _SystemPainter {
   }
 
   void _wrongNotes() {
-    final paint = Paint()..color = p.style.wrong;
     for (final w in p.wrongNotes) {
       if (w.tick < line.startTick || w.tick >= line.endTick) continue;
+      final color = p.style.wrong.withValues(alpha: p.style.wrong.a * w.opacityAt(p.now));
       final staff = score.staffCount == 2 && w.midi < pitch.middleC ? 1 : 0;
       var d = pitch.diatonicStep(w.midi);
       // Under an 8va line, draw it where it would be written.
@@ -1258,9 +1270,9 @@ class _SystemPainter {
       if (under != null) d -= 7 * under.octaveShift;
       final x = line.xForTick(w.tick);
       final y = yFor(d, staff, w.tick.floor());
-      canvas.drawCircle(Offset(X(x), Y(y)), sp * 0.6, paint);
+      canvas.drawCircle(Offset(X(x), Y(y)), sp * 0.6, Paint()..color = color);
       if (pitch.isBlackKey(w.midi)) {
-        p.glyphs.paint(canvas, G.sharp, Offset(X(x - 1.9), Y(y)), fs * 0.8, p.style.wrong);
+        p.glyphs.paint(canvas, G.sharp, Offset(X(x - 1.9), Y(y)), fs * 0.8, color);
       }
     }
   }

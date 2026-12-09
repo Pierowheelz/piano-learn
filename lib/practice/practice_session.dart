@@ -105,6 +105,8 @@ class PracticeSession extends ChangeNotifier {
   final int Function() _clockMicros;
   int _tickAtMicros = 0; // clock time of the last frame's playhead update
 
+  int get clockMicros => _clockMicros();
+
   static int Function() _stopwatch() {
     final w = Stopwatch()..start();
     return () => w.elapsedMicroseconds;
@@ -695,7 +697,7 @@ class PracticeSession extends ChangeNotifier {
     } else if (chordsActive && _chordPress(midi, t, early, late)) {
       // A chord tone: counted towards the chord change, or a free re-strike.
     } else if (t >= rangeStartTick && t < rangeEndTick) {
-      wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi));
+      wrongNotes.add(WrongNote(math.max(t, rangeStartTick.toDouble()), midi, _clockMicros()));
       if (wrongNotes.length > 300) wrongNotes.removeAt(0);
     }
     version++;

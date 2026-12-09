@@ -49,8 +49,11 @@ class NoteColors {
 
 enum _Pan { none, scroll, cursor }
 
-class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMixin {
+class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
   late final AnimationController _scroll = AnimationController.unbounded(vsync: this);
+  // Runs while the newest wrong note fades, to repaint it.
+  late final AnimationController _wrongFade = AnimationController(vsync: this, duration: WrongNote.fadeTotal);
+  int? _lastWrongAt;
   final _glyphs = GlyphCache();
   ScoreLayout? _layout;
   double _layoutWidth = -1;
@@ -93,6 +96,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     session.tick.removeListener(_followPlayhead);
     session.removeListener(_onSession);
     _scroll.dispose();
+    _wrongFade.dispose();
     super.dispose();
   }
 
@@ -111,6 +115,9 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
 
   // Starting (or arming) jumps back to the playhead after browsing.
   void _onSession() {
+    final wrongAt = session.wrongNotes.lastOrNull?.at;
+    if (wrongAt != null && wrongAt != _lastWrongAt) _wrongFade.forward(from: 0);
+    _lastWrongAt = wrongAt;
     if (!session.loopOn) _pendingLoopEnd = null;
     final state = session.state;
     if (state == _lastState) return;
@@ -236,7 +243,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
             child: Stack(fit: StackFit.expand, children: [
               RepaintBoundary(
                 child: AnimatedBuilder(
-                  animation: Listenable.merge([session, _scroll, ?widget.feedback?.listenable]),
+                  animation: Listenable.merge([session, _scroll, _wrongFade, ?widget.feedback?.listenable]),
                   builder: (context, _) => CustomPaint(
                     painter: ScorePainter(
                       layout: layout,
@@ -257,6 +264,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
                       dynamics: _dynamicsOverlay(colors),
                       feedbackVersion: _feedbackVersion,
                       chordColor: _chordColor,
+                      now: session.clockMicros,
                     ),
                   ),
                 ),
