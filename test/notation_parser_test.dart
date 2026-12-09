@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:piano_learn/notation/score_layout.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
 import 'package:piano_learn/score/score.dart';
 
@@ -66,6 +67,9 @@ void main() {
       expect(s.clefAt(1, 2 * ticksPerQuarter - 1), Clef.bass);
       expect(s.rests.where((r) => r.measure == 1 && r.staff == 0), isEmpty); // print-object="no"
       expect(s.measures.first.timeSymbol, 'common');
+      final layout = ScoreLayout(s, 80);
+      expect(layout.pads[2 * ticksPerQuarter]!.clef, greaterThan(0)); // room for the small clef
+      expect(layout.pads[ticksPerQuarter]!.grace, greaterThan(0));
     });
 
     test('ties in two voices on the same key link within each voice', () {

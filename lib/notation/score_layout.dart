@@ -13,12 +13,19 @@ class ScoreLayout {
   final double lineWidth; // in staff spaces
   final List<SystemLine> lines = [];
 
+  /// Room left of the notehead column at a tick, in staff spaces (unstretched),
+  /// from left to right: a mid-measure clef, grace notes, an arpeggio and
+  /// accidentals.
+  final Map<int, ({double clef, double grace, double arp, double acc})> pads = {};
+
   /// Vertical metrics (staff spaces).
   static const double topMargin = 3.0;
   static const double staffGap = 5.0; // between bottom of upper and top of lower staff
   static const double bottomMargin = 2.5;
   static const double headWidth = 1.18;
   static const double leadIn = 10.0; // empty bar before the first measure for the count-in sweep
+  static const double graceScale = 0.62; // grace notes relative to normal notes
+  static const double graceStep = 0.95; // x distance between grace notes
 
   double get systemHeight =>
       topMargin + 4 + (score.staffCount == 2 ? staffGap + 4 : 0) + bottomMargin;
@@ -62,10 +69,38 @@ class ScoreLayout {
       final acc = c.where((n) => n.accidental != null).length;
       final cols = acc == 0 ? 0 : (acc > 2 ? 2 : 1);
       accCols[c.first.onset] = math.max(accCols[c.first.onset] ?? 0, cols);
-      final steps = c.map((n) => n.pitch.diatonic).toList()..sort();
+      final steps = c.map((n) => n.written.diatonic).toList()..sort();
       for (var i = 1; i < steps.length; i++) {
         if (steps[i] - steps[i - 1] <= 1) seconds.add(c.first.onset);
       }
+    }
+
+    // Grace notes, arpeggios and mid-measure clef changes need room too.
+    final graceCols = <(int, int, int), ({int count, bool acc})>{};
+    for (final g in score.graceNotes) {
+      final k = (g.onset, g.staff, g.voice);
+      final c = graceCols[k];
+      graceCols[k] = (
+        count: math.max(c?.count ?? 0, g.order + 1),
+        acc: (c?.acc ?? false) || g.accidental != null,
+      );
+    }
+    final graceW = <int, double>{};
+    for (final MapEntry(:key, :value) in graceCols.entries) {
+      final w = value.count * graceStep + (value.acc ? 0.8 : 0) + 0.4;
+      graceW[key.$1] = math.max(graceW[key.$1] ?? 0, w);
+      onsets[score.measureAt(key.$1)].add(key.$1); // a grace at the very end of a bar
+    }
+    final arp = {for (final n in score.notes) if (n.marks.contains(NoteMark.arpeggio)) n.onset};
+    final clefW = <int, double>{};
+    for (final c in score.clefChanges) {
+      final mi = score.measureAt(c.tick);
+      if (c.tick <= ms[mi].start) continue;
+      final next = onsets[mi].where((t) => t >= c.tick).fold<int?>(null, (a, t) => a == null || t < a ? t : a);
+      if (next != null) clefW[next] = 2.4;
+    }
+    for (final t in {...accCols.keys, ...graceW.keys, ...arp, ...clefW.keys}) {
+      pads[t] = (clef: clefW[t] ?? 0, grace: graceW[t] ?? 0, arp: arp.contains(t) ? 0.9 : 0, acc: (accCols[t] ?? 0) * 1.1);
     }
 
     // Natural (unstretched) measure layouts.
@@ -80,7 +115,8 @@ class ScoreLayout {
       for (var j = 0; j < ticks.length; j++) {
         final t = ticks[j];
         final next = j + 1 < ticks.length ? ticks[j + 1] : m.end;
-        x += (accCols[t] ?? 0) * 1.1;
+        final pad = pads[t];
+        if (pad != null) x += pad.clef + pad.grace + pad.arp + pad.acc;
         xs[t] = x;
         x += _spaceFor(next - t) + (dotted.contains(t) ? 0.6 : 0) + (seconds.contains(t) ? 1.1 : 0);
       }

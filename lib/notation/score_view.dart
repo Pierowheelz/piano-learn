@@ -240,7 +240,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     for (final n in score.notes) {
       if (n.measure < line.first || n.measure > line.last) continue;
       final cx = line.measureAt(n.measure).onsetX[n.onset]! + ScoreLayout.headWidth / 2;
-      final cy = _layout!.yFor(n.pitch.diatonic, n.staff, n.onset);
+      final cy = _layout!.yFor(n.written.diatonic, n.staff, n.onset);
       final d = math.sqrt(math.pow(cx - x, 2) + math.pow(cy - y, 2));
       if (d < bestD) {
         bestD = d;
