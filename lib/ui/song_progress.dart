@@ -39,7 +39,9 @@ String modeLabel(PracticeMode m) => switch (m) {
       PracticeMode.listen => 'Listen',
     };
 
-String handsLabel(Hands h) => switch (h) { Hands.both => 'Both hands', Hands.right => 'Right hand', Hands.left => 'Left hand' };
+String handsLabel(Hands h, {bool chords = false}) =>
+    switch (h) { Hands.both => 'Both hands', Hands.right => 'Right hand', Hands.left => 'Left hand' } +
+    (chords ? ', chords' : '');
 
 String _percent(double v) => '${(v * 100).round()}%';
 
@@ -84,7 +86,7 @@ class _SongProgress extends StatelessWidget {
                 TableRow(children: [
                   cell(_percent(b.best.speed), const TextStyle(fontWeight: FontWeight.bold)),
                   cell(modeLabel(b.best.mode)),
-                  cell(handsLabel(b.best.hands)),
+                  cell(handsLabel(b.best.hands, chords: b.best.chords)),
                   cell(_percent(b.best.accuracy),
                       TextStyle(fontWeight: FontWeight.bold, color: b.best.accuracy >= 0.9 ? Colors.green : null)),
                   cell('${b.runs}'),
@@ -112,7 +114,7 @@ class _SongProgress extends StatelessWidget {
                     Text([
                       modeLabel(r.mode),
                       _percent(r.speed),
-                      handsLabel(r.hands),
+                      handsLabel(r.hands, chords: r.chords),
                       r.wholeSong
                           ? 'Whole song'
                           : r.loopStart == r.loopEnd

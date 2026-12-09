@@ -2,10 +2,13 @@
 /// measures and notes are in the order they are played.
 library;
 
+import 'chord_symbol.dart';
 import 'difficulty.dart';
 import 'dynamics.dart';
 
 export 'dynamics.dart';
+
+export 'chord_symbol.dart' show ChordSymbol;
 
 /// Time unit: ticks. One quarter note = 960 ticks (divisible by 2, 3, 4, 5...).
 const int ticksPerQuarter = 960;
@@ -262,6 +265,7 @@ class Score {
     this.minor = false,
     this.dynamics = const [],
     this.hairpins = const [],
+    this.chords = const [],
   });
 
   final String title;
@@ -275,6 +279,9 @@ class Score {
   final bool minor;
   final List<DynamicMark> dynamics; // sorted by tick
   final List<Hairpin> hairpins; // sorted by start
+
+  /// Chord symbols above the staff, sorted by tick (repeats unrolled).
+  final List<ChordSymbol> chords;
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
 

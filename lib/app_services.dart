@@ -58,6 +58,11 @@ class AppServices {
   /// Hands-separate practice: the app plays the other hand. On by default.
   bool get playAlong => prefs.getBool('playAlong') ?? true;
   set playAlong(bool on) => prefs.setBool('playAlong', on);
+
+  /// Chord practice (left hand plays any voicing of the chord symbols) for
+  /// songs that have chord symbols. Off by default.
+  bool get chordMode => prefs.getBool('chordMode') ?? false;
+  set chordMode(bool on) => prefs.setBool('chordMode', on);
 }
 
 /// App-bar button that switches between light and dark.

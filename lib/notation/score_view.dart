@@ -179,12 +179,22 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
     };
   }
 
+  /// Chord practice: played changes green, missed ones grey.
+  Color? _chordColor(int index) {
+    if (!session.chordsActive) return null;
+    return switch (session.chordStateOf(index)) {
+      NoteState.hit => widget.colors.hit,
+      NoteState.missed => widget.colors.missed,
+      NoteState.pending => null,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final h = constraints.maxHeight, w = constraints.maxWidth;
       // Probe system height with a cheap layout of the right staff count.
-      final sysSpaces = ScoreLayout.topMargin + 4 + (score.staffCount == 2 ? ScoreLayout.staffGap + 4 : 0) + ScoreLayout.bottomMargin + ScorePainter.lineGap;
+      final sysSpaces = (_layout?.top ?? ScoreLayout.topFor(score)) + 4 + (score.staffCount == 2 ? ScoreLayout.staffGap + 4 : 0) + ScoreLayout.bottomMargin + ScorePainter.lineGap;
       final sp = (h / (3 * sysSpaces)).clamp(9.0, 16.0);
       final lineCount = math.max(1, (h / (sysSpaces * sp)).floor());
       final lineWidth = w / sp - ScorePainter.leftMargin - 1.0;
@@ -246,6 +256,7 @@ class _ScoreViewState extends State<ScoreView> with SingleTickerProviderStateMix
                       timing: _timingOverlay(colors),
                       dynamics: _dynamicsOverlay(colors),
                       feedbackVersion: _feedbackVersion,
+                      chordColor: _chordColor,
                     ),
                   ),
                 ),
