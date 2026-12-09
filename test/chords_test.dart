@@ -250,6 +250,43 @@ void main() {
       s.dispose();
     });
 
+    testWidgets('switching chord practice on or off mid-run starts the attempt again', (tester) async {
+      s
+        ..setMode(PracticeMode.wait)
+        ..setChordMode(true);
+      press(76);
+      press(48);
+      press(55);
+      expect(s.stats.hit, 2);
+      s.setChordMode(false); // a mixed attempt could otherwise finish and set the library best
+      expect((s.stats.hit, s.tick.value, s.state), (0, 0.0, SessionState.stopped));
+      s.setChordMode(true);
+      press(76);
+      press(48);
+      press(55);
+      s.setHands(Hands.right); // chord scoring off through the Hands menu: the same
+      expect((s.stats.hit, s.tick.value, s.state), (0, 0.0, SessionState.stopped));
+      s.dispose();
+    });
+
+    testWidgets('tempo mode: a looped bar leaves the chords after it alone', (tester) async {
+      final store = ProgressStore();
+      final recorder = RunRecorder(s, songId: 'lead', store: store);
+      s
+        ..setHands(Hands.left)
+        ..setChordMode(true)
+        ..setLoop(on: true, start: 0, end: 0)
+        ..play();
+      press(48);
+      press(55);
+      await _run(tester, until: () => store.troubleFor('lead') != null);
+      // G7 was missed in bar 1; Am7 in bar 2 lies outside the loop and was never due.
+      expect(store.troubleFor('lead')![1], 0);
+      recorder.dispose();
+      await tester.idle();
+      s.dispose();
+    });
+
     testWidgets('church songs play through with a simple voicing of every chord', (tester) async {
       // Repeats, slash chords, sevenths, sus, m11 and °7 between them.
       for (final name in ['how-deep-the-fathers-love-for-us', 'god-of-wonders', 'take-my-life-traditional', 'the-power-of-your-love1']) {

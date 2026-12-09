@@ -196,13 +196,17 @@ class PracticeSession extends ChangeNotifier {
         return true;
       }
     } else {
+      int? best; // the open change nearest in time, as for melody notes
       for (var k = _chordMissIdx; k < _targets.length; k++) {
         final i = _targets[k];
         final c = score.chords[i];
         if (c.tick > t + early || c.tick >= rangeEndTick) break;
-        if (_chordStates[i] != null || t > _chordWindowEnd(i, early, late)) continue;
+        if (_chordStates[i] == NoteState.missed || t > _chordWindowEnd(i, early, late)) continue;
         if (!c.contains(midi) || midi >= _splitFor(i)) continue;
-        _addChordKey(i, midi);
+        if (best == null || (c.tick - t).abs() < (score.chords[best].tick - t).abs()) best = i;
+      }
+      if (best != null) {
+        if (_chordStates[best] == null) _addChordKey(best, midi); // else a re-strike of a played change
         return true;
       }
     }
@@ -348,21 +352,24 @@ class PracticeSession extends ChangeNotifier {
 
   void setHands(Hands h) {
     if (h == hands) return;
+    final chords = chordsActive;
     hands = h;
     _releaseAll(); // the other hand may now be yours
     _syncWait();
     if (playAlong && canPlayAlong) _prepareSound(); // warm up now, or the first notes come out silent
     version++;
+    if (chordsActive != chords) return restart(); // chord scoring on or off: as in [setChordMode]
     notifyListeners();
   }
 
   void setChordMode(bool on) {
-    if (on == chordMode) return;
+    final was = chordsActive;
     chordMode = on;
-    _releaseAll(); // the written left hand may stop (or start) playing along
-    _syncWait();
-    version++;
-    notifyListeners();
+    if (chordsActive != was) {
+      restart(); // a different exercise: start the attempt again rather than mix the two
+    } else {
+      notifyListeners();
+    }
   }
 
   void setPlayAlong(bool on) {
@@ -529,7 +536,7 @@ class PracticeSession extends ChangeNotifier {
       final early = _earlySeconds * _ticksPerSecond;
       while (_chordMissIdx < _targets.length) {
         final i = _targets[_chordMissIdx];
-        if (_chordWindowEnd(i, early, late) > t) break;
+        if (score.chords[i].tick >= rangeEndTick || _chordWindowEnd(i, early, late) > t) break;
         _chordMissIdx++;
         if (_chordStates[i] == null && score.chords[i].tick >= rangeStartTick) {
           _chordStates[i] = NoteState.missed;
