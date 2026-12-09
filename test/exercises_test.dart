@@ -64,6 +64,26 @@ void main() {
     expect(s.notes.map((n) => n.fingering), [2, 3, 1, 2, 3, 4, 1, 3, 2, 1, 3, 2, 1, 4, 3]);
   });
 
+  test('arpeggios: written fingering in every key, standard patterns', () {
+    for (final key in MusicKey.all) {
+      for (final octaves in [1, 2]) {
+        final s = ExerciseSpec(kind: ExerciseKind.arpeggio, key: key, octaves: octaves).build();
+        expect(s.notes.where((n) => n.tiedFrom == null && n.fingering == null), isEmpty, reason: '$key $octaves');
+      }
+    }
+    List<int?> fingers(String key, HandChoice hand, int octaves, int staff) => ExerciseSpec(
+            kind: ExerciseKind.arpeggio, key: MusicKey.byId(key)!, hands: hand, octaves: octaves)
+        .build()
+        .notes
+        .where((n) => n.staff == staff)
+        .map((n) => n.fingering)
+        .toList();
+    expect(fingers('D-major', HandChoice.left, 1, 1), [5, 3, 2, 1, 2, 3, 5]);
+    expect(fingers('Eb-major', HandChoice.right, 2, 0), [2, 1, 2, 4, 1, 2, 4, 2, 1, 4, 2, 1, 2]);
+    expect(fingers('Bb-major', HandChoice.left, 1, 1), [3, 2, 1, 3, 1, 2, 3]);
+    expect(fingers('Bb-minor', HandChoice.right, 1, 0), [2, 3, 1, 2, 1, 3, 2]);
+  });
+
   test('chromatic left hand keeps 2 on a starting E', () {
     final s = ExerciseSpec(kind: ExerciseKind.chromatic, key: MusicKey.byId('E-major')!, hands: HandChoice.left).build();
     expect(s.notes.take(3).map((n) => n.fingering), [2, 1, 3]);

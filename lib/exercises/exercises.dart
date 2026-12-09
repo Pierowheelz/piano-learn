@@ -221,16 +221,12 @@ class ExerciseSpec {
       return [...up, ...up.reversed.skip(1)];
     }
 
-    // Standard fingering for white-key roots; black-key roots are left to the suggester.
-    final white = key.tonicAlter == 0;
-    List<int?> fingers(List<int> one, List<int> two) {
-      if (!white) return const [];
-      final up = _octaves == 2 ? two : one;
-      return [...up, ...up.reversed.skip(1)];
-    }
-
-    if (_rh) b.upper.addAll(_run(b, pitches(_rhOctave), fingers([1, 2, 3, 5], [1, 2, 3, 1, 2, 3, 5])));
-    if (_lh) b.lower.addAll(_run(b, pitches(_lhOctave), fingers([5, 4, 2, 1], [5, 4, 2, 1, 4, 2, 1])));
+    final (rh2, lh2) = (key.minor ? _minorArpeggio : _majorArpeggio)[key.tonicPitchClass]!;
+    // One octave: the right hand keeps its top finger, the left hand its bottom one.
+    final rh = _octaves == 2 ? rh2 : [...rh2.take(3), rh2.last];
+    final lh = _octaves == 2 ? lh2 : [lh2.first, ...lh2.skip(4)];
+    if (_rh) b.upper.addAll(_run(b, pitches(_rhOctave), [...rh, ...rh.reversed.skip(1)]));
+    if (_lh) b.lower.addAll(_run(b, pitches(_lhOctave), [...lh, ...lh.reversed.skip(1)]));
   }
 
   void _chromatic(ScoreBuilder b) {
@@ -332,6 +328,40 @@ const Map<int, (List<int>, List<int>)> _majorFingers = {
   3: ([3, 1, 2, 3, 4, 1, 2, 3], [3, 2, 1, 4, 3, 2, 1, 3]), // E♭
   10: ([4, 1, 2, 3, 1, 2, 3, 4], [3, 2, 1, 4, 3, 2, 1, 3]), // B♭
   5: ([1, 2, 3, 4, 1, 2, 3, 4], [5, 4, 3, 2, 1, 3, 2, 1]), // F
+};
+
+// Standard root-position arpeggio fingerings, two octaves ascending (7 notes),
+// keyed by the tonic's pitch class: (right hand, left hand). The thumb stays on
+// white keys; the left hand uses 3 rather than 4 when the third is a black key
+// above a white root (D, A, E, B major).
+const Map<int, (List<int>, List<int>)> _majorArpeggio = {
+  0: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // C
+  7: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // G
+  5: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // F
+  2: ([1, 2, 3, 1, 2, 3, 5], [5, 3, 2, 1, 3, 2, 1]), // D
+  9: ([1, 2, 3, 1, 2, 3, 5], [5, 3, 2, 1, 3, 2, 1]), // A
+  4: ([1, 2, 3, 1, 2, 3, 5], [5, 3, 2, 1, 3, 2, 1]), // E
+  11: ([1, 2, 3, 1, 2, 3, 5], [5, 3, 2, 1, 3, 2, 1]), // B
+  6: ([1, 2, 3, 1, 2, 3, 5], [5, 3, 2, 1, 3, 2, 1]), // F♯ (all black keys)
+  1: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // D♭
+  8: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // A♭
+  3: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // E♭
+  10: ([2, 1, 2, 4, 1, 2, 4], [3, 2, 1, 3, 2, 1, 3]), // B♭
+};
+
+const Map<int, (List<int>, List<int>)> _minorArpeggio = {
+  9: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // A
+  4: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // E
+  11: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // B
+  5: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // F
+  0: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // C
+  7: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // G
+  2: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // D
+  3: ([1, 2, 3, 1, 2, 3, 5], [5, 4, 2, 1, 4, 2, 1]), // E♭ (all black keys)
+  6: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // F♯
+  1: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // C♯
+  8: ([2, 1, 2, 4, 1, 2, 4], [2, 1, 4, 2, 1, 4, 2]), // G♯
+  10: ([2, 3, 1, 2, 3, 1, 2], [3, 2, 1, 3, 2, 1, 3]), // B♭
 };
 
 /// Right hand going up the melodic minor, where it differs from [_minorFingers].
