@@ -76,9 +76,18 @@ Score parseMusicXml(String xml, {String? fileName}) {
       RegExp(r'piano|klavier|pno', caseSensitive: false).hasMatch(partNames[p.getAttribute('id')] ?? '');
   final twoStaff = parts.where((p) => staves(p) >= 2).toList();
   final pianoPair = parts.where(isPiano).toList();
+  final piano = twoStaff.where(isPiano).firstOrNull ?? twoStaff.firstOrNull;
+  // Hymn layout: soprano and alto on a treble staff of their own, tenor and
+  // bass on a two-staff part with both staves in bass clef. Played as the
+  // tune in the right hand and tenor + bass folded onto the left hand's staff.
+  final tune = piano != null && staves(piano) == 2 && _openingClef(piano, 1) == 'F' && _openingClef(piano, 2) == 'F'
+      ? parts.where((p) => p != piano && staves(p) == 1 && _openingClef(p, 1) == 'G').firstOrNull
+      : null;
   final List<List<_SrcMeasure>> sources;
-  if (twoStaff.isNotEmpty) {
-    sources = [_parsePart(twoStaff.firstWhere(isPiano, orElse: () => twoStaff.first), 0)];
+  if (tune != null) {
+    sources = [_hideCoveredRests(_parsePart(tune, 0)), _hideCoveredRests(_parsePart(piano!, 1, fold: true))];
+  } else if (piano != null) {
+    sources = [_parsePart(piano, 0)];
   } else if (parts.length > 2 && pianoPair.length == 2) {
     sources = [_parsePart(pianoPair[0], 0), _parsePart(pianoPair[1], 1)];
   } else if (parts.length == 2) {
@@ -111,6 +120,36 @@ Score parseMusicXml(String xml, {String? fileName}) {
   return _assemble(src, title.trim(), composer, staffCount,
       computeAccidentals: !hasExplicitAccidentals, computeBeams: !hasBeams);
 }
+
+/// Hides a voice's rests while another voice on its staff is sounding, and
+/// all but one of several voices resting together, as a hymn written for
+/// piano does (voices that had a staff each would otherwise draw rests over
+/// each other's notes).
+List<_SrcMeasure> _hideCoveredRests(List<_SrcMeasure> src) {
+  for (final m in src) {
+    for (var i = 0; i < m.rests.length; i++) {
+      final r = m.rests[i];
+      if (r.hidden) continue;
+      final end = r.onset + r.duration;
+      bool overlaps(int onset, int duration) => onset < end && onset + duration > r.onset;
+      final covered = m.notes.any((n) => n.staff == r.staff && n.voice != r.voice && overlaps(n.onset, n.duration)) ||
+          m.rests.take(i).any((o) => !o.hidden && o.staff == r.staff && o.voice != r.voice && overlaps(o.onset, o.duration));
+      if (covered) {
+        m.rests[i] = _SrcRest(r.onset, r.duration, r.staff, r.voice, r.value, r.dots, r.wholeMeasure, r.displayStep, true);
+      }
+    }
+  }
+  return src;
+}
+
+/// The sign (G, F, C) of the first clef written for [staff] (1-based) in a part.
+String? _openingClef(XmlElement part, int staff) => part
+    .findAllElements('clef')
+    .where((c) => (int.tryParse(c.getAttribute('number') ?? '1') ?? 1) == staff)
+    .firstOrNull
+    ?.getElement('sign')
+    ?.innerText
+    .trim();
 
 String? _firstText(XmlElement root, List<String> paths) {
   for (final path in paths) {
@@ -233,8 +272,13 @@ class _SrcMeasure {
   final harmonies = <(int tick, HarmonyData chord)>[];
 }
 
-List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
+/// [fold] puts all of the part's staves on staff [staffOffset]: its upper
+/// staff's notes stem up, the rest stem down, and only the bottom staff's
+/// clefs are kept.
+List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset, {bool fold = false}) {
   final result = <_SrcMeasure>[];
+  int staffOf(int number) => fold ? staffOffset : number - 1 + staffOffset;
+  final bottom = part.findAllElements('staves').map((e) => int.tryParse(e.innerText.trim()) ?? 1).fold(1, (a, b) => a > b ? a : b);
   var divisions = 1;
   int? beats, beatType;
   List<int>? activeEnding;
@@ -338,7 +382,9 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             );
           }
           for (final c in e.findElements('clef')) {
-            final staff = (int.tryParse(c.getAttribute('number') ?? '1') ?? 1) - 1 + staffOffset;
+            final number = int.tryParse(c.getAttribute('number') ?? '1') ?? 1;
+            if (fold && number != bottom) continue;
+            final staff = staffOf(number);
             final sign = switch (c.getElement('sign')?.innerText.trim()) {
               'G' => ClefSign.g,
               'F' => ClefSign.f,
@@ -360,7 +406,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
         case 'direction':
           final tempo = _tempoOf(e);
           if (tempo != null) sm.tempos.add((pos, tempo));
-          final staff = (intOf(e.getElement('staff')) ?? 1) - 1 + staffOffset;
+          final staff = staffOf(intOf(e.getElement('staff')) ?? 1);
           final types = e.findElements('direction-type').expand((t) => t.childElements).toList();
           for (final t in types) {
             switch (t.name.local) {
@@ -382,7 +428,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
           }
           _navigation(sm, e.getElement('sound'), words,
               segnoSign: types.any((t) => t.name.local == 'segno'), codaSign: types.any((t) => t.name.local == 'coda'));
-          _directionDynamics(e, pos + ticks(e.getElement('offset')?.innerText), staffOffset, sm);
+          _directionDynamics(e, pos + ticks(e.getElement('offset')?.innerText), staff, staffOffset, sm);
         case 'harmony':
           final chord = parseHarmony(e);
           final at = pos + ticks(e.getElement('offset')?.innerText);
@@ -420,7 +466,8 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
               codaSign: e.getElement('coda') != null || e.getAttribute('coda') != null);
         case 'note':
           final isChord = e.getElement('chord') != null;
-          final staff = ((int.tryParse(e.getElement('staff')?.innerText.trim() ?? '1') ?? 1) - 1 + staffOffset);
+          final number = int.tryParse(e.getElement('staff')?.innerText.trim() ?? '1') ?? 1;
+          final staff = staffOf(number);
           final voice = int.tryParse(e.getElement('voice')?.innerText.trim() ?? '1') ?? 1;
           final typeText = e.getElement('type')?.innerText.trim();
           if (e.getElement('grace') != null) {
@@ -490,15 +537,18 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
             tieStart: ties.contains('start'),
             tieStop: ties.contains('stop'),
             accidental: _accidental(e.getElement('accidental')?.innerText.trim()),
-            stem: switch (e.getElement('stem')?.innerText.trim()) {
-              'up' => StemDir.up,
-              'down' => StemDir.down,
-              _ => null,
-            },
+            stem: fold
+                ? (number == 1 ? StemDir.up : StemDir.down)
+                : switch (e.getElement('stem')?.innerText.trim()) {
+                    'up' => StemDir.up,
+                    'down' => StemDir.down,
+                    _ => null,
+                  },
             beams: _beams(e),
             fingering: fingering,
             marks: _marks(e),
-            slurs: _slurs(e, staffOffset * 100),
+            // Folded staves' slurs keep apart (each staff numbers its own from 1).
+            slurs: _slurs(e, staffOffset * 100 + (fold ? number * 10 : 0)),
           ));
       }
     }
@@ -637,8 +687,7 @@ void _resolveCodas(List<_SrcMeasure> src) {
 }
 
 /// Dynamics marks and hairpin ends in a `<direction>` (see dynamics.dart).
-void _directionDynamics(XmlElement direction, int tick, int staffOffset, _SrcMeasure sm) {
-  final staff = (int.tryParse(direction.getElement('staff')?.innerText.trim() ?? '1') ?? 1) - 1 + staffOffset;
+void _directionDynamics(XmlElement direction, int tick, int staff, int staffOffset, _SrcMeasure sm) {
   if (staff > 1 || staff < 0) return;
   final below = direction.getAttribute('placement') != 'above';
   for (final type in direction.findElements('direction-type')) {

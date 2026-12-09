@@ -221,4 +221,27 @@ void main() {
     expect(s.staffCount, 2);
     expect(s.notes.map((n) => (n.pitch.toString(), n.staff)), [('C3', 1), ('E5', 0)]);
   });
+
+  test('hymn: treble tune part + bass/bass part become right hand and a folded left hand', () {
+    const attrs = '<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>';
+    String n(String step, int oct, int staff, int voice) => '<note><pitch><step>$step</step><octave>$oct</octave></pitch>'
+        '<duration>4</duration><voice>$voice</voice><type>whole</type><stem>down</stem><staff>$staff</staff></note>';
+    final s = parseMusicXml('<score-partwise><part-list>'
+        '<score-part id="P1"><part-name>Piano</part-name></score-part>'
+        '<score-part id="P2"><part-name>Piano</part-name></score-part></part-list>'
+        '<part id="P1"><measure number="1"><attributes>$attrs<clef><sign>G</sign><line>2</line></clef></attributes>'
+        '${whole('A')}</measure></part>'
+        '<part id="P2"><measure number="1"><attributes>$attrs<staves>2</staves>'
+        '<clef number="1"><sign>F</sign><line>4</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
+        '${n('C', 4, 1, 1)}<backup><duration>4</duration></backup>${n('F', 3, 2, 5)}</measure>'
+        '<measure number="2"><attributes><clef number="1"><sign>G</sign><line>2</line></clef></attributes>'
+        '${n('E', 4, 1, 1)}<backup><duration>4</duration></backup>${n('G', 3, 2, 5)}</measure></part>'
+        '</score-partwise>');
+    expect(s.staffCount, 2);
+    final first = s.notes.where((n) => n.measure == 0);
+    expect(first.map((n) => (n.pitch.toString(), n.staff, n.staff == 1 ? n.stem : null)).toSet(),
+        {('A4', 0, null), ('C4', 1, StemDir.up), ('F3', 1, StemDir.down)}); // tenor up, bass down
+    expect(s.clefAt(0, 0), Clef.treble);
+    expect(s.clefAt(1, s.notes.last.onset), Clef.bass); // the tenor's treble clef isn't the folded staff's
+  });
 }
