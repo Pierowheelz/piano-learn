@@ -3,13 +3,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_soloud/flutter_soloud.dart' show SoundHandle;
 
 import '../input/keyboard_state.dart';
 import '../notation/score_painter.dart' show WrongNote;
 import '../score/score.dart';
 import 'metronome.dart';
+import 'piano_synth.dart';
 
-enum PracticeMode { tempo, wait }
+/// [listen]: the app plays the song on a synthesised piano, no scoring.
+enum PracticeMode { tempo, wait, listen }
 
 enum NoteState { pending, hit, missed }
 
@@ -20,23 +23,29 @@ enum Hands { both, right, left }
 
 /// Drives a practice run: moves the playhead, matches key presses to score
 /// notes, tracks hits / misses / wrong notes, loops a section, and clicks the
-/// metronome.
+/// metronome. In listen mode it plays the notes itself on [synth].
 class PracticeSession extends ChangeNotifier {
   PracticeSession({
     required this.score,
     required this.keyboard,
     required this.metronome,
+    this.synth,
     required TickerProvider vsync,
   }) {
     _ticker = vsync.createTicker(_onFrame);
     _pressSub = keyboard.presses.listen(_onPress);
     loopEnd = score.measures.length - 1;
     _playable = score.notes.where((n) => n.playable).toList();
+    for (final n in score.notes) {
+      final root = n.tieRoot.id;
+      _soundEnd[root] = math.max(_soundEnd[root] ?? 0, n.end); // ties keep sounding
+    }
   }
 
   final Score score;
   final KeyboardState keyboard;
   final Metronome metronome;
+  final PianoSynth? synth;
   late final Ticker _ticker;
   late final StreamSubscription<int> _pressSub;
   late final List<ScoreNote> _playable; // sorted by onset
@@ -66,6 +75,10 @@ class PracticeSession extends ChangeNotifier {
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
+  int _soundIdx = 0; // listen mode: next note to sound
+  final Map<int, int> _soundEnd = {}; // tie root id -> tick its sound ends
+  final List<({double end, SoundHandle handle})> _voices = [];
+  bool _synthReady = false;
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
 
@@ -121,6 +134,7 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
+    if (mode == PracticeMode.listen) _prepareSynth();
     if (mode == PracticeMode.tempo && state != SessionState.armed) {
       // First tap: start on the first note you play. Second tap: count in.
       state = SessionState.armed;
@@ -142,6 +156,7 @@ class PracticeSession extends ChangeNotifier {
   void pause() {
     if (state == SessionState.armed) state = SessionState.stopped;
     if (!running) return;
+    _releaseAll();
     if (state == SessionState.countIn) tick.value = _countInTarget;
     state = SessionState.stopped;
     _ticker.stop();
@@ -175,6 +190,10 @@ class PracticeSession extends ChangeNotifier {
   void setMode(PracticeMode m) {
     pause();
     mode = m;
+    if (m == PracticeMode.listen) {
+      if (state == SessionState.finished) state = SessionState.stopped; // drop the old result card
+      _prepareSynth();
+    }
     _syncPointers();
     notifyListeners();
   }
@@ -223,7 +242,7 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void _syncPointers() {
-    _missIdx = _firstFrom(tick.value);
+    _missIdx = _soundIdx = _firstFrom(tick.value);
     _syncWait();
   }
 
@@ -273,6 +292,7 @@ class PracticeSession extends ChangeNotifier {
       return;
     }
     if (state != SessionState.playing) return;
+    if (mode == PracticeMode.listen && !_synthReady) return; // hold until samples are loaded
 
     var t = tick.value + dt * rate;
     if (mode == PracticeMode.wait) {
@@ -280,9 +300,11 @@ class PracticeSession extends ChangeNotifier {
       if (target != null && t >= target) t = target;
     }
     final end = rangeEndTick.toDouble();
+    if (mode == PracticeMode.listen) _sound(math.min(t, end));
     if (t >= end) {
       _clickBeats(end - 0.5);
       if (mode == PracticeMode.tempo) _checkMisses(end + _lateSeconds * rate);
+      _releaseAll();
       if (loopOn) {
         _resetFrom(rangeStartTick.toDouble());
         if (mode == PracticeMode.tempo) _beginCountIn();
@@ -358,7 +380,7 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void _onPress(int midi) {
-    if (state == SessionState.finished) return;
+    if (state == SessionState.finished || mode == PracticeMode.listen) return;
     if (state == SessionState.armed) {
       // Tempo mode starts right at the first expected note.
       final g = _waitGroup;
@@ -421,15 +443,49 @@ class PracticeSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _prepareSynth() =>
+      Future.value(synth?.prepare({for (final n in _playable) n.midi})).whenComplete(() => _synthReady = true);
+
+  /// Listen mode: start notes whose onset the playhead has passed, and let go
+  /// of the ones that have ended.
+  void _sound(double upTo) {
+    final synth = this.synth;
+    if (synth == null) return;
+    _voices.removeWhere((v) {
+      if (v.end > upTo) return false;
+      synth.release(v.handle);
+      return true;
+    });
+    while (_soundIdx < _playable.length && _playable[_soundIdx].onset < upTo) {
+      final n = _playable[_soundIdx++];
+      if (!counts(n)) continue;
+      final handle = synth.noteOn(n.midi, velocity: n.staff == 0 ? 1 : 0.75); // melody on top
+      if (handle != null) _voices.add((end: (_soundEnd[n.id] ?? n.end).toDouble(), handle: handle));
+    }
+  }
+
+  void _releaseAll() {
+    for (final v in _voices) {
+      synth?.release(v.handle);
+    }
+    _voices.clear();
+  }
+
   void _finish() {
-    state = SessionState.finished;
     _ticker.stop();
+    if (mode == PracticeMode.listen) {
+      state = SessionState.stopped; // nothing to score; play again restarts
+      notifyListeners();
+      return;
+    }
+    state = SessionState.finished;
     if (stats.total > 0) onFinished?.call(accuracy);
     notifyListeners();
   }
 
   @override
   void dispose() {
+    _releaseAll();
     _ticker.dispose();
     _pressSub.cancel();
     tick.dispose();

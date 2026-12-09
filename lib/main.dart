@@ -6,6 +6,7 @@ import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'practice/metronome.dart';
+import 'practice/piano_synth.dart';
 import 'ui/library_page.dart';
 
 Future<void> main() async {
@@ -17,6 +18,7 @@ Future<void> main() async {
     midi: MidiConnection(keyboard, prefs),
     library: SongLibrary(),
     metronome: Metronome(),
+    synth: PianoSynth(),
     prefs: prefs,
   );
   runApp(PianoLearnApp(services: services));

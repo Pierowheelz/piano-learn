@@ -5,16 +5,18 @@ import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'practice/metronome.dart';
+import 'practice/piano_synth.dart';
 
 /// Long-lived app objects shared by every page.
 class AppServices {
-  AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.prefs})
+  AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.synth, required this.prefs})
       : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system);
 
   final KeyboardState keyboard;
   final MidiConnection midi;
   final SongLibrary library;
   final Metronome metronome;
+  final PianoSynth synth;
   final SharedPreferences prefs;
 
   /// Light / dark choice, remembered. System default until first toggled.

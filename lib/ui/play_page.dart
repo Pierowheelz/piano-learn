@@ -39,6 +39,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           score: score,
           keyboard: widget.services.keyboard,
           metronome: widget.services.metronome,
+          synth: widget.services.synth,
           vsync: this,
         )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
       });
@@ -175,6 +176,11 @@ class _Toolbar extends StatelessWidget {
               segments: const [
                 ButtonSegment(value: PracticeMode.tempo, icon: Icon(Icons.speed), label: Text('Tempo')),
                 ButtonSegment(value: PracticeMode.wait, icon: Icon(Icons.hourglass_bottom), label: Text('Wait')),
+                ButtonSegment(
+                  value: PracticeMode.listen,
+                  icon: Tooltip(message: 'Hear the song played for you', child: Icon(Icons.headphones)),
+                  label: Text('Listen'),
+                ),
               ],
               selected: {s.mode},
               onSelectionChanged: (v) => s.setMode(v.first),
@@ -217,12 +223,14 @@ class _Toolbar extends StatelessWidget {
               selected: s.loopOn,
               onSelected: (on) => s.setLoop(on: on),
             ),
-            const SizedBox(width: 24),
-            Text('✓ ${stats.hit}', style: TextStyle(fontSize: 18, color: Colors.green.shade500)),
-            gap,
-            Text('✗ ${stats.missed}', style: TextStyle(fontSize: 18, color: Theme.of(context).colorScheme.outline)),
-            gap,
-            Text('● ${stats.wrong}', style: TextStyle(fontSize: 18, color: Colors.red.shade400)),
+            if (s.mode != PracticeMode.listen) ...[
+              const SizedBox(width: 24),
+              Text('✓ ${stats.hit}', style: TextStyle(fontSize: 18, color: Colors.green.shade500)),
+              gap,
+              Text('✗ ${stats.missed}', style: TextStyle(fontSize: 18, color: Theme.of(context).colorScheme.outline)),
+              gap,
+              Text('● ${stats.wrong}', style: TextStyle(fontSize: 18, color: Colors.red.shade400)),
+            ],
           ]),
         );
       },
