@@ -95,6 +95,12 @@ void main() {
     });
     // Each test disposes `s` in its own body: the ticker must be gone before the test ends.
 
+    testWidgets('picking a hand warms up the sound before you start', (tester) async {
+      expect(s.state, SessionState.stopped);
+      expect(sound.prepared, isTrue); // setUp picked Right hand
+      s.dispose();
+    });
+
     testWidgets('wait mode: the other hand waits for your chord, then sounds in time', (tester) async {
       expect(s.score.staffCount, 2);
       s.setMode(PracticeMode.wait);
@@ -208,9 +214,13 @@ class _FakeSound implements NoteOutput {
   final Future<void> ready;
   final List<String> events = [];
   final Set<int> held = {};
+  var prepared = false;
 
   @override
-  Future<void> prepare(Iterable<int> midis) => ready;
+  Future<void> prepare(Iterable<int> midis) {
+    prepared = true;
+    return ready;
+  }
 
   @override
   Object? noteOn(int midi, {double velocity = 1}) {

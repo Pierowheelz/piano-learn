@@ -255,7 +255,9 @@ class _Toolbar extends StatelessWidget {
                 label: const Text('Play along'),
                 tooltip: s.canPlayAlong
                     ? 'The app plays the other hand while you practise this one'
-                    : 'Pick one hand to have the app play the other',
+                    : s.mode == PracticeMode.listen
+                        ? 'Play along works in Tempo and Wait modes'
+                        : 'Pick one hand to have the app play the other',
                 selected: s.playAlong && s.canPlayAlong,
                 onSelected: s.canPlayAlong
                     ? (on) {

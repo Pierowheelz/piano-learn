@@ -241,6 +241,7 @@ class MidiConnection extends ChangeNotifier {
   void _setActive(MidiDevice? device) {
     active = device;
     keyboard.reset();
+    _echoed.clear();
     notifyListeners();
   }
 

@@ -11,7 +11,6 @@ import 'note_output.dart';
 /// once (in a background isolate) to a sample, then played through SoLoud.
 class PianoSynth implements NoteOutput {
   final Map<int, AudioSource> _sources = {};
-  final Set<SoundHandle> _live = {};
   final Set<int> _requested = {};
   Future<void> _pending = Future.value();
   double volume = 0.45; // chords add up; keep headroom
@@ -49,20 +48,17 @@ class PianoSynth implements NoteOutput {
       prepare([midi]);
       return null;
     }
-    final handle = SoLoud.instance.play(source, volume: volume * velocity);
-    _live.add(handle);
-    return handle;
+    return SoLoud.instance.play(source, volume: volume * velocity);
   }
 
   @override
   void noteOff(Object voice) => release(voice as SoundHandle);
 
   @override
-  void allOff() => _live.toList().forEach(release);
+  void allOff() {} // the session releases every voice it started
 
   /// Lets go of a key: a short fade like a damper coming down.
   void release(SoundHandle handle) {
-    _live.remove(handle);
     final s = SoLoud.instance;
     if (!s.isInitialized || !s.getIsValidVoiceHandle(handle)) return;
     s.fadeVolume(handle, 0, const Duration(milliseconds: 120));

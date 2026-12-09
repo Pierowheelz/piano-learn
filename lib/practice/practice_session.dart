@@ -209,9 +209,11 @@ class PracticeSession extends ChangeNotifier {
   }
 
   void setHands(Hands h) {
+    if (h == hands) return;
     hands = h;
+    _releaseAll(); // the other hand may now be yours
     _syncWait();
-    if (running && playAlong && canPlayAlong) _prepareSound();
+    if (playAlong && canPlayAlong) _prepareSound(); // warm up now, or the first notes come out silent
     version++;
     notifyListeners();
   }
@@ -219,7 +221,7 @@ class PracticeSession extends ChangeNotifier {
   void setPlayAlong(bool on) {
     playAlong = on;
     if (!on && mode != PracticeMode.listen) _releaseAll();
-    if (on && running && canPlayAlong) _prepareSound();
+    if (on && canPlayAlong) _prepareSound();
     notifyListeners();
   }
 
