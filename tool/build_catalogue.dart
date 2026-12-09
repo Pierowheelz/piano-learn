@@ -5,8 +5,9 @@
 //   dart run tool/build_catalogue.dart assets/catalogue/public assets/catalogue/church assets/catalogue/soundtracks
 //
 // Each folder may have a catalogue.json: { "<file>": { "title", "composer",
-// "categories": [..] or "category", "id", ... } }. Anything missing comes from
-// the score itself.
+// "categories": [..] or "category", "id", "difficulty", ... } }. Anything missing
+// comes from the score itself. "difficulty" is the hand grade (1–5, see
+// docs/DIFFICULTY.md); songs without one get the estimate from their notes.
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,7 +42,7 @@ void main(List<String> args) {
           'composer': m['composer'] ?? s.composer,
           'categories': cats,
           'keyName': s.keyName,
-          'difficulty': s.difficulty,
+          'difficulty': _grade(m['difficulty'], name) ?? s.difficulty,
           'measures': s.measures.length,
         });
       } catch (e) {
@@ -53,4 +54,10 @@ void main(List<String> args) {
     print('$dir: ${entries.length} songs');
   }
   exit(failed == 0 ? 0 : 1);
+}
+
+int? _grade(Object? v, String name) {
+  if (v == null) return null;
+  if (v is int && v >= 1 && v <= 5) return v;
+  throw FormatException('difficulty for $name must be 1-5, not $v');
 }
