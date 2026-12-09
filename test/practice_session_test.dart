@@ -136,6 +136,14 @@ void main() {
       s.dispose();
     });
 
+    testWidgets('a new session warms up the sound as the page opens, before any hand is picked', (tester) async {
+      s.dispose();
+      final fresh = _FakeSound();
+      final s2 = PracticeSession(score: _twoHands(), keyboard: kb, metronome: Metronome(), sound: fresh, vsync: const TestVSync());
+      expect(fresh.prepared, isTrue);
+      s2.dispose();
+    });
+
     testWidgets('wait mode: the other hand waits for your chord, then sounds in time', (tester) async {
       expect(s.score.staffCount, 2);
       s.setMode(PracticeMode.wait);

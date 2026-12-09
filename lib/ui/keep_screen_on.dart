@@ -1,16 +1,22 @@
 import 'package:flutter/widgets.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../practice/audio_engine.dart';
+
 /// Keeps the screen awake while [child] is on screen and the app is in the
 /// foreground. Playing the piano never touches the screen, so without this the
-/// tablet dims and sleeps mid-song.
+/// tablet dims and sleeps mid-song. Keeps the audio output running then too,
+/// so the first click or note after a pause isn't lost while it restarts.
 class KeepScreenOn extends StatefulWidget {
   const KeepScreenOn({super.key, required this.child});
   final Widget child;
 
-  /// Turns the platform wake lock on or off. Tests replace it.
+  /// Turns the platform wake lock and audio keep-alive on or off. Tests replace it.
   @visibleForTesting
-  static void Function(bool on) setLock = (on) => WakelockPlus.toggle(enable: on).ignore();
+  static void Function(bool on) setLock = (on) {
+    WakelockPlus.toggle(enable: on).ignore();
+    keepAudioAwake(on);
+  };
 
   /// How many [KeepScreenOn]s are mounted. During a page swap the new page
   /// starts before the old one is disposed, so a plain on/off would let the

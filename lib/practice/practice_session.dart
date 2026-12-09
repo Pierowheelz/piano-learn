@@ -43,6 +43,9 @@ class PracticeSession extends ChangeNotifier {
       final root = n.tieRoot.id;
       _soundEnd[root] = math.max(_soundEnd[root] ?? 0, n.end); // ties keep sounding
     }
+    // Render the song's notes now, not on the first key press: the app's notes
+    // are dropped until they're ready, so play-along lost its first bar.
+    _prepareSound();
   }
 
   final Score score;

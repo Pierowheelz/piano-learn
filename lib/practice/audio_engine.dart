@@ -16,6 +16,18 @@ Future<bool> startAudioEngine() => _starting ??= () async {
       }
     }();
 
+/// Keeps the audio output running between sounds while [on]. SoLoud otherwise
+/// stops it half a second after the last sound, and starting it again takes
+/// long enough to swallow a metronome click or the first notes of a song.
+/// Safe to call before [startAudioEngine]: the setting carries over to init.
+void keepAudioAwake(bool on) {
+  try {
+    SoLoud.instance.setAudioDeviceIdleTimeout(on ? null : const Duration(milliseconds: 500)); // 500 ms: SoLoud's default
+  } catch (e) {
+    debugPrint('Audio keep-alive unavailable: $e'); // e.g. no native library in tests
+  }
+}
+
 /// Wraps samples in -1..1 as a 16-bit mono PCM WAV file.
 Uint8List wavBytes(List<double> samples, int rate) {
   final n = samples.length;
