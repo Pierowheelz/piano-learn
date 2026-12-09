@@ -45,7 +45,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           score: score,
           keyboard: widget.services.keyboard,
           metronome: widget.services.metronome,
-          sound: widget.services.synth,
+          sound: widget.services.sound,
           vsync: this,
         )
           ..playAlong = widget.services.playAlong

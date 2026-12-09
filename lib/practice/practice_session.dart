@@ -468,8 +468,10 @@ class PracticeSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _prepareSound() =>
-      Future.value(sound?.prepare({for (final n in _playable) n.midi})).whenComplete(() => _soundReady = true);
+  void _prepareSound() {
+    _soundReady = false; // the output may have switched (synth <-> piano) since last time
+    Future.value(sound?.prepare({for (final n in _playable) n.midi})).whenComplete(() => _soundReady = true);
+  }
 
   /// Starts the notes the app plays itself (see [_sounds]) whose onset is
   /// before [upTo], and lets go of the ones that have ended. Called every
@@ -511,6 +513,7 @@ class PracticeSession extends ChangeNotifier {
   @override
   void dispose() {
     _releaseAll();
+    sound?.allOff();
     _ticker.dispose();
     _pressSub.cancel();
     tick.dispose();

@@ -4,7 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
+import 'midi/midi_out.dart';
 import 'practice/metronome.dart';
+import 'practice/note_output.dart';
 import 'practice/piano_synth.dart';
 
 /// Long-lived app objects shared by every page.
@@ -18,6 +20,10 @@ class AppServices {
   final SongLibrary library;
   final Metronome metronome;
   final PianoSynth synth;
+
+  /// The app's own notes: on the piano over MIDI if that's switched on in the
+  /// connection panel and a keyboard is connected, otherwise on [synth].
+  late final NoteOutput sound = MidiOut(midi, fallback: synth);
   final SharedPreferences prefs;
 
   /// Light / dark choice, remembered. System default until first toggled.
