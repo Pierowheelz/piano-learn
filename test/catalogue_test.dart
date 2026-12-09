@@ -22,4 +22,16 @@ void main() {
       expect(parseScoreBytes(bytes, fileName: e['file'] as String).measures.length, e['measures']);
     }
   });
+
+  test('soundtracks catalogue: every file parses and has a category', () async {
+    const dir = 'assets/catalogue/soundtracks';
+    final index = jsonDecode(await rootBundle.loadString('$dir/index.json')) as List;
+    expect(index.length, greaterThanOrEqualTo(30));
+    for (final e in index.cast<Map<String, dynamic>>()) {
+      expect((e['categories'] as List), isNotEmpty, reason: '${e['file']} has no category');
+      final bytes = (await rootBundle.load('$dir/${e['file']}')).buffer.asUint8List();
+      final s = parseScoreBytes(bytes, fileName: e['file'] as String);
+      expect(s.measures.length, e['measures'], reason: e['file'] as String);
+    }
+  });
 }

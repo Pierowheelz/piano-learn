@@ -116,8 +116,8 @@ class SongEntry {
 
 class SongLibrary extends ChangeNotifier {
   /// Bundled catalogue folders; each has an index.json written by
-  /// tool/build_catalogue.dart. The church folder is git-ignored and may be empty.
-  static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church'];
+  /// tool/build_catalogue.dart.
+  static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church', 'assets/catalogue/soundtracks'];
   static const _catalogueOrder = ['Church', 'Hymns', 'Christmas', 'Classical', 'Folk', 'Kids'];
 
   List<SongEntry> songs = [];

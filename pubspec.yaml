@@ -29,6 +29,7 @@ flutter:
   assets:
     - assets/catalogue/public/
     - assets/catalogue/church/
+    - assets/catalogue/soundtracks/
   fonts:
     - family: Bravura
       fonts:

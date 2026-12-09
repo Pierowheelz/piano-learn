@@ -2,7 +2,7 @@
 // Builds index.json for a bundled catalogue folder, so the app can list
 // songs without parsing every score at startup.
 //
-//   dart run tool/build_catalogue.dart assets/catalogue/public assets/catalogue/church
+//   dart run tool/build_catalogue.dart assets/catalogue/public assets/catalogue/church assets/catalogue/soundtracks
 //
 // Each folder may have a catalogue.json: { "<file>": { "title", "composer",
 // "categories": [..] or "category", "id", ... } }. Anything missing comes from
