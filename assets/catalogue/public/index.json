@@ -8,7 +8,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 4,
   "measures": 85
  },
  {
@@ -44,7 +44,7 @@
    "Christmas"
   ],
   "keyName": "B♭ major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 12
  },
  {
@@ -56,7 +56,7 @@
    "Christmas"
   ],
   "keyName": "F major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 104
  },
  {
@@ -68,7 +68,7 @@
    "Hymns"
   ],
   "keyName": "D major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 16
  },
  {
@@ -92,7 +92,7 @@
    "Christmas"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 17
  },
  {
@@ -116,7 +116,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 33
  },
  {
@@ -128,7 +128,7 @@
    "Hymns"
   ],
   "keyName": "D major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 22
  },
  {
@@ -140,7 +140,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 3,
   "measures": 43
  },
  {
@@ -152,7 +152,7 @@
    "Classical"
   ],
   "keyName": "E♭ major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 38
  },
  {
@@ -188,7 +188,7 @@
    "Christmas"
   ],
   "keyName": "B♭ major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 25
  },
  {
@@ -200,7 +200,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 3,
   "measures": 17
  },
  {
@@ -224,7 +224,7 @@
    "Hymns"
   ],
   "keyName": "E♭ major",
-  "difficulty": 5,
+  "difficulty": 3,
   "measures": 36
  },
  {
@@ -248,7 +248,7 @@
    "Folk"
   ],
   "keyName": "E♭ major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 18
  },
  {
@@ -260,7 +260,7 @@
    "Christmas"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 33
  },
  {
@@ -284,7 +284,7 @@
    "Kids"
   ],
   "keyName": "D major",
-  "difficulty": 3,
+  "difficulty": 1,
   "measures": 8
  },
  {
@@ -296,7 +296,7 @@
    "Classical"
   ],
   "keyName": "A minor",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 17
  },
  {
@@ -320,7 +320,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 21
  },
  {
@@ -332,7 +332,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 36
  },
  {
@@ -344,7 +344,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 17
  },
  {
@@ -380,7 +380,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 4,
   "measures": 78
  },
  {
@@ -464,7 +464,7 @@
    "Hymns"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 14
  },
  {
@@ -500,7 +500,7 @@
    "Hymns"
   ],
   "keyName": "E♭ major",
-  "difficulty": 5,
+  "difficulty": 3,
   "measures": 18
  },
  {
@@ -512,7 +512,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 25
  },
  {
@@ -524,7 +524,7 @@
    "Christmas"
   ],
   "keyName": "A major",
-  "difficulty": 5,
+  "difficulty": 3,
   "measures": 16
  },
  {
@@ -584,7 +584,7 @@
    "Kids"
   ],
   "keyName": "C major",
-  "difficulty": 3,
+  "difficulty": 4,
   "measures": 8
  },
  {
@@ -596,7 +596,7 @@
    "Christmas"
   ],
   "keyName": "B♭ major",
-  "difficulty": 5,
+  "difficulty": 3,
   "measures": 20
  },
  {
@@ -620,7 +620,7 @@
    "Classical"
   ],
   "keyName": "E major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 69
  },
  {
@@ -644,7 +644,7 @@
    "Classical"
   ],
   "keyName": "D major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 15
  },
  {
@@ -656,7 +656,7 @@
    "Classical"
   ],
   "keyName": "E♭ major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 33
  },
  {
@@ -716,7 +716,7 @@
    "Christmas"
   ],
   "keyName": "E major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 123
  },
  {
@@ -740,7 +740,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 16
  },
  {
@@ -752,7 +752,7 @@
    "Folk"
   ],
   "keyName": "D major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 17
  },
  {
@@ -824,7 +824,7 @@
    "Hymns"
   ],
   "keyName": "B♭ major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 13
  },
  {
@@ -836,7 +836,7 @@
    "Kids"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 8
  },
  {
@@ -860,7 +860,7 @@
    "Folk"
   ],
   "keyName": "C major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 34
  },
  {
@@ -872,7 +872,7 @@
    "Folk"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 137
  },
  {
@@ -896,7 +896,7 @@
    "Hymns"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 16
  },
  {
@@ -920,7 +920,7 @@
    "Classical"
   ],
   "keyName": "E major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 63
  },
  {
@@ -944,7 +944,7 @@
    "Classical"
   ],
   "keyName": "D major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 32
  },
  {
@@ -968,7 +968,7 @@
    "Hymns"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 18
  },
  {
@@ -980,7 +980,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 3,
+  "difficulty": 4,
   "measures": 104
  },
  {
@@ -992,7 +992,7 @@
    "Christmas"
   ],
   "keyName": "D major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 26
  },
  {
@@ -1004,7 +1004,7 @@
    "Hymns"
   ],
   "keyName": "A major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 11
  },
  {
@@ -1028,7 +1028,7 @@
    "Classical"
   ],
   "keyName": "F major",
-  "difficulty": 3,
+  "difficulty": 4,
   "measures": 33
  },
  {
@@ -1040,7 +1040,7 @@
    "Hymns"
   ],
   "keyName": "F major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 26
  },
  {
@@ -1064,7 +1064,7 @@
    "Christmas"
   ],
   "keyName": "F major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 45
  },
  {
@@ -1076,7 +1076,7 @@
    "Kids"
   ],
   "keyName": "C major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 12
  },
  {
@@ -1088,7 +1088,7 @@
    "Christmas"
   ],
   "keyName": "G major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 32
  },
  {
@@ -1112,7 +1112,7 @@
    "Folk"
   ],
   "keyName": "D major",
-  "difficulty": 4,
+  "difficulty": 2,
   "measures": 16
  },
  {
@@ -1136,7 +1136,7 @@
    "Christmas"
   ],
   "keyName": "F major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 17
  },
  {
@@ -1148,7 +1148,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 4,
+  "difficulty": 5,
   "measures": 188
  },
  {
@@ -1160,7 +1160,7 @@
    "Hymns"
   ],
   "keyName": "F major",
-  "difficulty": 4,
+  "difficulty": 3,
   "measures": 16
  },
  {
@@ -1172,7 +1172,7 @@
    "Christmas"
   ],
   "keyName": "E major",
-  "difficulty": 5,
+  "difficulty": 4,
   "measures": 18
  },
  {
@@ -1184,7 +1184,7 @@
    "Classical"
   ],
   "keyName": "C major",
-  "difficulty": 3,
+  "difficulty": 2,
   "measures": 18
  },
  {
@@ -1196,7 +1196,7 @@
    "Kids"
   ],
   "keyName": "G major",
-  "difficulty": 2,
+  "difficulty": 1,
   "measures": 16
  }
 ]
