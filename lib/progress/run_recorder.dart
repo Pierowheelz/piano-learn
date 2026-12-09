@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import '../practice/feedback_settings.dart';
+import '../practice/performance.dart';
 import '../practice/practice_session.dart';
+import '../practice/timing.dart';
 import 'progress_store.dart';
 import 'run_record.dart';
 
@@ -16,6 +19,7 @@ typedef _Snap = ({
   int total,
   List<int> barErrors, // missed + wrong notes in each bar
   List<int> barJudged, // notes given any verdict in each bar
+  Map<int, NoteHit> hits, // how each hit was played (for the timing summary)
 });
 
 extension on _Snap {
@@ -31,7 +35,8 @@ extension on _Snap {
 /// are reset (restart, or seeking back), when mode, hands or loop section
 /// change, and when the page closes. Pausing and carrying on is one run.
 class RunRecorder {
-  RunRecorder(this.session, {required this.songId, required this.store, this.trackBars = true, DateTime Function()? now})
+  RunRecorder(this.session,
+      {required this.songId, required this.store, this.trackBars = true, this.feedback, DateTime Function()? now})
       : _now = now ?? DateTime.now {
     _base = _snap();
     _mark = _now();
@@ -44,6 +49,9 @@ class RunRecorder {
 
   /// Whether to tally trouble per bar. Off when [songId] isn't one fixed score.
   final bool trackBars;
+
+  /// With timing feedback on, each Tempo run saves its timing summary.
+  final FeedbackSettings? feedback;
   final DateTime Function() _now;
 
   /// The session reports every hit, miss and key press, so a longer silence
@@ -80,6 +88,7 @@ class RunRecorder {
     return (
       barErrors: barErrors,
       barJudged: barJudged,
+      hits: s.performance.hits,
       mode: s.mode,
       hands: s.hands,
       loopStart: section ? s.loopStart : null,
@@ -165,6 +174,9 @@ class RunRecorder {
         wrong: p.wrong - base.wrong,
         total: p.total,
         seconds: seconds,
+        timing: feedback != null && feedback!.timing.value && p.mode == PracticeMode.tempo
+            ? summarizeTiming(p.hits.values.where((h) => !base.hits.containsKey(h.id)), latency: feedback!.latencySeconds)
+            : null,
       ),
       barErrors: trackBars ? barErrors : null,
       barsPlayed: trackBars ? barsPlayed : null,

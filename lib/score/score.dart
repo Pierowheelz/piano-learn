@@ -2,6 +2,10 @@
 /// measures and notes are in the order they are played.
 library;
 
+import 'dynamics.dart';
+
+export 'dynamics.dart';
+
 /// Time unit: ticks. One quarter note = 960 ticks (divisible by 2, 3, 4, 5...).
 const int ticksPerQuarter = 960;
 
@@ -255,6 +259,8 @@ class Score {
     required this.tempos,
     required this.clefChanges,
     this.minor = false,
+    this.dynamics = const [],
+    this.hairpins = const [],
   });
 
   final String title;
@@ -266,6 +272,8 @@ class Score {
   final List<TempoChange> tempos; // sorted, first at tick 0
   final List<ClefChange> clefChanges; // sorted by tick (includes initial clefs)
   final bool minor;
+  final List<DynamicMark> dynamics; // sorted by tick
+  final List<Hairpin> hairpins; // sorted by start
 
   int get length => measures.isEmpty ? 0 : measures.last.end;
 

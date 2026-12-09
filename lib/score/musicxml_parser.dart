@@ -167,6 +167,8 @@ class _SrcMeasure {
   int? beats, beatType;
   final clefs = <(int tick, int staff, Clef clef)>[];
   final tempos = <(int tick, double bpm)>[];
+  final dynamics = <DynamicMark>[]; // ticks within the measure
+  final wedges = <({int tick, int staff, String type, int number, bool below})>[];
   bool repeatForward = false, repeatBackward = false;
   int repeatTimes = 2;
   List<int>? endings;
@@ -231,6 +233,7 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
         case 'direction':
           final tempo = _tempoOf(e);
           if (tempo != null) sm.tempos.add((pos, tempo));
+          _directionDynamics(e, pos + ticks(e.getElement('offset')?.innerText), staffOffset, sm);
         case 'sound':
           final t = double.tryParse(e.getAttribute('tempo') ?? '');
           if (t != null && t > 0) sm.tempos.add((pos, t));
@@ -325,6 +328,28 @@ List<_SrcMeasure> _parsePart(XmlElement part, int staffOffset) {
   return result;
 }
 
+/// Dynamics marks and hairpin ends in a `<direction>` (see dynamics.dart).
+void _directionDynamics(XmlElement direction, int tick, int staffOffset, _SrcMeasure sm) {
+  final staff = (int.tryParse(direction.getElement('staff')?.innerText.trim() ?? '1') ?? 1) - 1 + staffOffset;
+  if (staff > 1 || staff < 0) return;
+  final below = direction.getAttribute('placement') != 'above';
+  for (final type in direction.findElements('direction-type')) {
+    for (final d in type.findElements('dynamics')) {
+      for (final mark in d.childElements) {
+        if (dynamicElementNames.contains(mark.name.local)) {
+          sm.dynamics.add(DynamicMark(tick: tick < 0 ? 0 : tick, staff: staff, text: mark.name.local, below: below));
+        }
+      }
+    }
+    for (final w in type.findElements('wedge')) {
+      final kind = w.getAttribute('type');
+      if (kind != 'crescendo' && kind != 'diminuendo' && kind != 'stop') continue;
+      final number = int.tryParse(w.getAttribute('number') ?? '1') ?? 1;
+      sm.wedges.add((tick: tick < 0 ? 0 : tick, staff: staff, type: kind!, number: number, below: below));
+    }
+  }
+}
+
 double? _tempoOf(XmlElement direction) {
   final sound = direction.getElement('sound');
   final t = double.tryParse(sound?.getAttribute('tempo') ?? '');
@@ -371,6 +396,8 @@ List<_SrcMeasure> _mergeParts(List<_SrcMeasure> upper, List<_SrcMeasure> lower) 
     u.notes.addAll(l.notes);
     u.rests.addAll(l.rests);
     u.clefs.addAll(l.clefs);
+    u.dynamics.addAll(l.dynamics);
+    u.wedges.addAll(l.wedges);
     if (l.length > u.length) u.length = l.length;
   }
   return upper;
@@ -469,6 +496,9 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
   final rests = <ScoreRest>[];
   final tempos = <TempoChange>[];
   final clefChanges = <ClefChange>[];
+  final dynamics = <DynamicMark>[];
+  final hairpins = <Hairpin>[];
+  final openWedges = <int, ({int tick, int staff, bool crescendo, bool below, int barEnd})>{}; // by wedge number
   final currentClef = <Clef?>[null, null];
   var start = 0;
   var id = 0;
@@ -501,6 +531,20 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     }
     for (final (tick, bpm) in m.tempos) {
       if (tempos.lastOrNull?.bpm != bpm) tempos.add(TempoChange(start + tick, bpm));
+    }
+    for (final d in m.dynamics) {
+      dynamics.add(DynamicMark(tick: start + d.tick, staff: d.staff, text: d.text, below: d.below));
+    }
+    // Hairpins are paired in playback order, so one inside a repeat is drawn
+    // (and judged) on every pass.
+    for (final w in [...m.wedges]..sort((a, b) => a.tick - b.tick)) {
+      final open = openWedges.remove(w.number);
+      if (open != null && (w.type == 'stop' || open.tick < start + w.tick)) {
+        hairpins.add(Hairpin(start: open.tick, end: start + w.tick, staff: open.staff, crescendo: open.crescendo, below: open.below));
+      }
+      if (w.type != 'stop') {
+        openWedges[w.number] = (tick: start + w.tick, staff: w.staff, crescendo: w.type == 'crescendo', below: w.below, barEnd: start + m.length);
+      }
     }
     for (final n in m.notes) {
       notes.add(ScoreNote(
@@ -537,7 +581,13 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     start += m.length;
   }
 
+  for (final open in openWedges.values) {
+    // Never stopped: end it with its bar.
+    hairpins.add(Hairpin(start: open.tick, end: open.barEnd, staff: open.staff, crescendo: open.crescendo, below: open.below));
+  }
   notes.sort((a, b) => a.onset != b.onset ? a.onset - b.onset : a.midi - b.midi);
+  dynamics.sort((a, b) => a.tick - b.tick);
+  hairpins.sort((a, b) => a.start - b.start);
   clefChanges.sort((a, b) => a.tick - b.tick);
   tempos.sort((a, b) => a.tick - b.tick);
   if (tempos.isEmpty || tempos.first.tick > 0) {
@@ -555,6 +605,8 @@ Score _assemble(List<_SrcMeasure> src, String title, String? composer, int staff
     tempos: tempos,
     clefChanges: clefChanges,
     minor: minor ?? false,
+    dynamics: dynamics,
+    hairpins: hairpins,
   );
   if (computeAccidentals) _computeAccidentals(score);
   if (computeBeams) _computeBeams(score);

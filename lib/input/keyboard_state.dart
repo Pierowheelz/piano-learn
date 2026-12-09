@@ -20,6 +20,10 @@ class KeyboardState extends ChangeNotifier {
   Set<int> get sustained => Set.unmodifiable(_sustained);
   bool get pedalDown => _pedalDown;
 
+  /// How hard a held key was struck (1..127), or null if it isn't held. Read
+  /// it while handling [presses]: the stream is synchronous, so it's set.
+  int? velocityOf(int note) => _held[note];
+
   /// Every note that should be drawn, held or sustained, sorted low to high.
   List<int> get sounding => ({..._held.keys, ..._sustained}.toList()..sort());
 

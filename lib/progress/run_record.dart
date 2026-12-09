@@ -1,4 +1,5 @@
 import '../practice/practice_session.dart' show Hands, PracticeMode;
+import '../practice/timing.dart';
 
 /// One scored run of a song (or of a looped section of it), as saved in the
 /// run history. Immutable, like a plain readonly object in TS.
@@ -15,6 +16,7 @@ class RunRecord {
     required this.wrong,
     required this.total,
     required this.seconds,
+    this.timing,
   });
 
   final DateTime at; // when the run ended
@@ -25,6 +27,10 @@ class RunRecord {
   final int hit, missed, wrong;
   final int total; // notes in the range for the chosen hands
   final int seconds; // time spent playing
+
+  /// Early / on time / late, saved when timing feedback was on (Tempo mode).
+  /// Feedback only: it plays no part in [accuracy] or the bests.
+  final TimingSummary? timing;
 
   bool get wholeSong => loopStart == null;
 
@@ -47,6 +53,7 @@ class RunRecord {
         if (loopStart != null) 'l': [loopStart, loopEnd],
         'n': [hit, missed, wrong, total],
         'd': seconds,
+        if (timing != null) 'tm': timing!.toJson(),
       };
 
   static RunRecord fromJson(Map<String, dynamic> j) {
@@ -64,6 +71,7 @@ class RunRecord {
       wrong: n[2],
       total: n[3],
       seconds: j['d'] as int? ?? 0,
+      timing: TimingSummary.fromJson(j['tm']),
     );
   }
 }

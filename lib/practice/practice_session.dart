@@ -9,6 +9,8 @@ import '../notation/score_painter.dart' show WrongNote;
 import '../score/score.dart';
 import 'metronome.dart';
 import 'note_output.dart';
+import 'performance.dart';
+import 'timing.dart' show onTimeWindow;
 
 /// [listen]: the app plays the song itself (on [PracticeSession.sound]), no scoring.
 enum PracticeMode { tempo, wait, listen }
@@ -31,7 +33,8 @@ class PracticeSession extends ChangeNotifier {
     required this.metronome,
     this.sound,
     required TickerProvider vsync,
-  }) {
+    int Function()? clockMicros,
+  }) : _clockMicros = clockMicros ?? _stopwatch() {
     _ticker = vsync.createTicker(_onFrame);
     _pressSub = keyboard.presses.listen(_onPress);
     loopEnd = score.measures.length - 1;
@@ -84,6 +87,20 @@ class PracticeSession extends ChangeNotifier {
   bool _soundReady = false;
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
+
+  /// How each hit was played (velocity, and in Tempo mode how early or late).
+  /// Feedback only: it never changes what counts as a hit.
+  final PerformanceLog performance = PerformanceLog();
+
+  // A monotonic clock, so a key press is timed against when it happened rather
+  // than against the playhead of the last frame (up to ~16 ms stale).
+  final int Function() _clockMicros;
+  int _tickAtMicros = 0; // clock time of the last frame's playhead update
+
+  static int Function() _stopwatch() {
+    final w = Stopwatch()..start();
+    return () => w.elapsedMicroseconds;
+  }
 
   // --- Queries ------------------------------------------------------------
 
@@ -159,6 +176,7 @@ class PracticeSession extends ChangeNotifier {
       _clickedUpTo = tick.value - 0.5;
     }
     _lastFrame = null;
+    _tickAtMicros = _clockMicros();
     if (!_ticker.isActive) _ticker.start();
     notifyListeners();
   }
@@ -247,6 +265,7 @@ class PracticeSession extends ChangeNotifier {
     tick.value = t;
     _clickedUpTo = t - 0.5;
     _states.removeWhere((id, _) => score.notes[_indexOfId(id)].onset >= t);
+    performance.dropFrom(t);
     wrongNotes.removeWhere((w) => w.tick >= t);
     _syncPointers();
     version++;
@@ -290,6 +309,7 @@ class PracticeSession extends ChangeNotifier {
   void _onFrame(Duration elapsed) {
     final last = _lastFrame;
     _lastFrame = elapsed;
+    _tickAtMicros = _clockMicros();
     if (last == null) return;
     final dt = math.min(0.1, (elapsed - last).inMicroseconds / 1e6);
     final rate = _ticksPerSecond;
@@ -401,6 +421,10 @@ class PracticeSession extends ChangeNotifier {
 
   void _onPress(int midi) {
     if (state == SessionState.finished || mode == PracticeMode.listen) return;
+    // Where the playhead really was at this press (timing feedback only).
+    final pressTick = running
+        ? tick.value + math.min(0.1, (_clockMicros() - _tickAtMicros) / 1e6) * _ticksPerSecond
+        : null; // armed: this press starts the run, so it is on time by definition
     if (state == SessionState.armed) {
       // Tempo mode starts right at the first expected note.
       final g = _waitGroup;
@@ -412,6 +436,7 @@ class PracticeSession extends ChangeNotifier {
       state = SessionState.playing;
       _clickBeats(tick.value); // click with the note, not a frame later
       _lastFrame = null;
+      _tickAtMicros = _clockMicros();
       if (!_ticker.isActive) _ticker.start();
     }
     if (state == SessionState.stopped) {
@@ -448,7 +473,10 @@ class PracticeSession extends ChangeNotifier {
     if (match != null) {
       // One key press sounds every voice that shares this pitch and onset.
       for (final n in _playable) {
-        if (n.onset == match.onset && n.midi == midi && counts(n)) _states[n.id] = NoteState.hit;
+        if (n.onset == match.onset && n.midi == midi && counts(n)) {
+          _states[n.id] = NoteState.hit;
+          _logHit(n, midi, mode == PracticeMode.tempo ? pressTick : null, rate);
+        }
       }
       if (mode == PracticeMode.wait) {
         _advanceWait();
@@ -468,6 +496,18 @@ class PracticeSession extends ChangeNotifier {
     }
     version++;
     notifyListeners();
+  }
+
+  void _logHit(ScoreNote n, int midi, double? pressTick, double rate) {
+    final beat = score.measures[n.measure].beatTicks / rate;
+    performance.record(NoteHit(
+      id: n.id,
+      onset: n.onset,
+      staff: n.staff,
+      velocity: keyboard.velocityOf(midi) ?? 64,
+      offset: pressTick == null ? null : (pressTick - n.onset) / rate,
+      window: onTimeWindow(beat),
+    ));
   }
 
   void _prepareSound() {

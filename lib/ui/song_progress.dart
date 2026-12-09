@@ -125,6 +125,7 @@ class _SongProgress extends StatelessWidget {
                       '${r.wrong} wrong · ${_duration(r.seconds)}',
                       style: muted,
                     ),
+                    if (r.timing case final t?) Text('Timing: ${t.countsText} · ${t.typicalText}', style: muted),
                   ]),
                 ),
                 const SizedBox(width: 12),

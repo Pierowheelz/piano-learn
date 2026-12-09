@@ -6,6 +6,7 @@ import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'midi/midi_out.dart';
+import 'practice/feedback_settings.dart';
 import 'practice/metronome.dart';
 import 'practice/note_output.dart';
 import 'practice/piano_synth.dart';
@@ -50,6 +51,9 @@ class AppServices {
     showFingering.value = on;
     prefs.setBool('showFingering', on);
   }
+
+  /// Timing and dynamics feedback switches and the MIDI latency offset.
+  late final FeedbackSettings feedback = FeedbackSettings(prefs);
 
   /// Hands-separate practice: the app plays the other hand. On by default.
   bool get playAlong => prefs.getBool('playAlong') ?? true;

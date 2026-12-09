@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+import '../practice/dynamics_judge.dart' show DynamicsReport, DynamicsVerdict;
+import '../practice/performance.dart';
+import '../practice/timing.dart' show TimingVerdict, judgeTiming;
 import '../score/musicxml_parser.dart' show chordsOf;
 import '../score/score.dart';
 import 'glyphs.dart';
 import 'pitch.dart' as pitch;
 import 'score_layout.dart';
+
+part 'feedback_paint.dart';
 
 /// A key the player pressed that wasn't expected: drawn as a red dot.
 class WrongNote {
@@ -49,6 +54,9 @@ class ScorePainter extends CustomPainter {
     this.fingers = const {},
     this.showFingering = false,
     this.fingerVisible = _always,
+    this.timing,
+    this.dynamics,
+    this.feedbackVersion = 0,
   });
 
   static bool _always(ScoreNote _) => true;
@@ -67,6 +75,9 @@ class ScorePainter extends CustomPainter {
   final Map<int, int> fingers; // note id -> suggested finger, 1 = thumb
   final bool showFingering; // finger numbers on every note
   final bool Function(ScoreNote) fingerVisible; // false for the hand not being practised
+  final TimingOverlay? timing; // null: timing feedback off
+  final DynamicsOverlay? dynamics; // null: dynamics feedback off (marks not drawn)
+  final int feedbackVersion; // bump when the feedback settings change
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   static const double lineGap = 1.0; // spaces between systems
@@ -104,6 +115,7 @@ class ScorePainter extends CustomPainter {
       old.loop != loop ||
       old.labelsVersion != labelsVersion ||
       old.showFingering != showFingering ||
+      old.feedbackVersion != feedbackVersion ||
       !identical(old.fingers, fingers) ||
       old.style.ink != style.ink ||
       old.style.labelAccent != style.labelAccent;
@@ -168,6 +180,7 @@ class _SystemPainter {
     _rests();
     _ties(notes);
     _wrongNotes();
+    if (p.timing != null || p.dynamics != null) paintFeedback();
   }
 
   void _loopShading() {

@@ -7,12 +7,16 @@ import '../exercises/sight_reading.dart';
 import '../library/song_library.dart';
 import '../library/song_query.dart';
 import '../notation/score_view.dart';
+import '../practice/dynamics_judge.dart';
+import '../practice/feedback_settings.dart';
 import '../practice/practice_session.dart';
+import '../practice/timing.dart';
 import '../progress/run_recorder.dart';
 import '../score/fingering.dart';
 import '../score/score.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
+import 'practice_settings.dart';
 import 'song_progress.dart';
 import 'trouble_bar_strip.dart';
 import 'versions_menu.dart';
@@ -142,7 +146,8 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
         _fingers = fingers;
         _session = session;
       });
-      _recorder = RunRecorder(session, songId: source.id, store: widget.services.progress, trackBars: source.barHistory);
+      _recorder = RunRecorder(session,
+          songId: source.id, store: widget.services.progress, trackBars: source.barHistory, feedback: widget.services.feedback);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -249,6 +254,11 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
               barLabel: session == null ? null : (i) => session.score.measures[i].number,
             ),
           ),
+          IconButton(
+            tooltip: 'Practice settings (timing and dynamics feedback)',
+            icon: const Icon(Icons.tune),
+            onPressed: () => showPracticeSettings(context, widget.services),
+          ),
           ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
           const SizedBox(width: 16),
@@ -308,9 +318,10 @@ class _PracticeBody extends StatelessWidget {
               child: Stack(fit: StackFit.expand, children: [
                 ValueListenableBuilder(
                   valueListenable: services.showFingering,
-                  builder: (context, show, _) => ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show),
+                  builder: (context, show, _) =>
+                      ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show, feedback: services.feedback),
                 ),
-                _Overlay(session: session, onNext: onNext),
+                _Overlay(session: session, feedback: services.feedback, onNext: onNext),
               ]),
             ),
           ),
@@ -490,14 +501,15 @@ class _Menu<T> extends StatelessWidget {
 
 /// Count-in numbers and the end-of-song result card.
 class _Overlay extends StatelessWidget {
-  const _Overlay({required this.session, this.onNext});
+  const _Overlay({required this.session, required this.feedback, this.onNext});
   final PracticeSession session;
+  final FeedbackSettings feedback;
   final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: session,
+      listenable: Listenable.merge([session, feedback.listenable]),
       builder: (context, _) {
         final theme = Theme.of(context);
         if (session.state == SessionState.countIn && session.countInBeatsLeft > 0) {
@@ -531,6 +543,10 @@ class _Overlay extends StatelessWidget {
                 Text('$pct%', style: theme.textTheme.displayMedium),
                 const SizedBox(height: 8),
                 Text('${s.hit} of ${s.total} notes correct · ${s.missed} missed · ${s.wrong} wrong'),
+                ...feedbackLines(session, feedback).map((l) => Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(l.text, style: l.muted ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant) : null),
+                    )),
                 const SizedBox(height: 20),
                 Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
                   if (onNext != null)
@@ -547,4 +563,19 @@ class _Overlay extends StatelessWidget {
       },
     );
   }
+}
+
+/// The result card's timing and dynamics lines; none with both switched off.
+List<({String text, bool muted})> feedbackLines(PracticeSession session, FeedbackSettings feedback) {
+  final timing = feedback.timing.value && session.mode == PracticeMode.tempo
+      ? summarizeTiming(session.performance.values, latency: feedback.latencySeconds)
+      : null;
+  final dynamics = feedback.dynamics.value ? DynamicsJudge.of(session.score).judge(session.performance, session.counts) : null;
+  return [
+    if (timing != null) ...[
+      (text: 'Timing: ${timing.countsText} · ${timing.typicalText}', muted: false),
+      if (feedback.latencyMs.value == 0) (text: 'Latency not calibrated yet: see Practice settings in the top bar.', muted: true),
+    ],
+    if (dynamics != null && dynamics.hits >= 8) ...[for (final l in dynamics.lines) (text: l, muted: false)],
+  ];
 }
