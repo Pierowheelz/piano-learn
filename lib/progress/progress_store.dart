@@ -64,21 +64,24 @@ class ProgressStore extends ChangeNotifier {
         MapEntry(id, [for (final r in list as List) RunRecord.fromJson(r as Map<String, dynamic>)]));
     // Anything recorded before the file finished loading goes after it.
     _runs.forEach((id, added) => runs.putIfAbsent(id, () => []).addAll(added));
-    _runs
-      ..clear()
-      ..addAll(runs);
     final trouble = (data['trouble'] as Map<String, dynamic>? ?? {})
         .map((id, list) => MapEntry(id, [for (final v in list as List) (v as num).toDouble()]));
     _trouble.forEach((id, added) => trouble.putIfAbsent(id, () => added));
+    final days = (data['days'] as Map<String, dynamic>? ?? {}).map((day, ms) => MapEntry(day, (ms as num).toInt()));
+    _days.forEach((day, ms) => days[day] = (days[day] ?? 0) + ms);
+    final legacy = (data['legacyBest'] as Map<String, dynamic>? ?? {}).map((id, v) => MapEntry(id, (v as num).toDouble()));
+    // Everything parsed: only now replace what's in memory, so a file that's
+    // bad halfway through leaves nothing half-read.
+    _runs
+      ..clear()
+      ..addAll(runs);
     _trouble
       ..clear()
       ..addAll(trouble);
-    final days = (data['days'] as Map<String, dynamic>? ?? {}).cast<String, int>();
-    _days.forEach((day, ms) => days[day] = (days[day] ?? 0) + ms);
     _days
       ..clear()
       ..addAll(days);
-    legacyBest = (data['legacyBest'] as Map<String, dynamic>? ?? {}).map((id, v) => MapEntry(id, (v as num).toDouble()));
+    legacyBest = legacy;
   }
 
   Map<String, Object?> toJson() => {
@@ -96,6 +99,12 @@ class ProgressStore extends ChangeNotifier {
     if (barErrors != null && barsPlayed != null) {
       _trouble[id] = addRunTrouble(_trouble[id], errors: barErrors, played: barsPlayed);
     }
+    return _changed();
+  }
+
+  /// Updates [id]'s trouble tally from a pass too short to keep as a run.
+  Future<void> addTrouble(String id, {required List<int> barErrors, required List<bool> barsPlayed}) {
+    _trouble[id] = addRunTrouble(_trouble[id], errors: barErrors, played: barsPlayed);
     return _changed();
   }
 

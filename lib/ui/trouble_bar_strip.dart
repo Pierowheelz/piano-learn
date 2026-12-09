@@ -21,7 +21,10 @@ class TroubleBarStrip extends StatelessWidget {
         final trouble = progress.troubleFor(songId);
         final usable = trouble != null && trouble.length == session.score.measures.length;
         final weakest = usable ? weakestBars(trouble) : null;
-        void loopWeakest() => session.setLoop(on: true, start: weakest!.start, end: weakest.end);
+        void loopWeakest() {
+          session.setLoop(on: true, start: weakest!.start, end: weakest.end);
+          session.seekMeasure(weakest.start); // stop and go there, wherever the playhead was
+        }
         return Row(children: [
           Expanded(child: BarMap(session: session, trouble: usable ? troubleLevels(trouble) : null)),
           if (weakest != null)

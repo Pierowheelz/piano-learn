@@ -274,6 +274,26 @@ void main() {
       t.session.dispose();
     });
 
+    testWidgets('after seeking back, a run holds only its own notes, and a long silence is not practice', (tester) async {
+      final t = setUpRun();
+      for (final midi in opening) {
+        press(t.kb, midi);
+      }
+      t.session.seekMeasure(1); // saves the first run; bar 1 (A A G) is cleared
+      expect(t.store.runsFor('twinkle').single.hit, 7);
+      press(t.kb, 69);
+      t.wait(100); // app in the background, or away from the piano
+      for (final midi in [69, 67, 65]) {
+        press(t.kb, midi);
+      }
+      t.recorder.dispose();
+      await tester.idle();
+      final second = t.store.runsFor('twinkle').last;
+      expect((second.hit, second.complete), (4, false)); // not 8: bar 0 belongs to the first run
+      expect(second.seconds, RunRecorder.idleCap.inSeconds);
+      t.session.dispose();
+    });
+
     testWidgets('a run of only a few notes is not saved', (tester) async {
       final t = setUpRun();
       press(t.kb, 60);
@@ -282,6 +302,7 @@ void main() {
       t.recorder.dispose();
       await tester.idle();
       expect(t.store.runsFor('twinkle'), isEmpty);
+      expect(t.store.troubleFor('twinkle'), isNotNull); // but it still counts for the heatmap: a looped bar can be this short
       t.session.dispose();
     });
 

@@ -34,8 +34,8 @@ class RunRecord {
   /// Every note in the range was reached, so not stopped early.
   bool get complete => hit + missed >= total;
 
-  /// 0..1 over what was played; wrong notes count against it. For a complete
-  /// run this equals the figure on the result card.
+  /// 0..1 over what was played; wrong notes count against it. For a run played
+  /// straight through this equals the figure on the result card.
   double get accuracy => judged == 0 ? 0 : hit / judged;
 
   /// Short keys: a looped section adds a record per pass, so they add up.

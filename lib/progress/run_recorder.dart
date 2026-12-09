@@ -43,16 +43,17 @@ class RunRecorder {
   final ProgressStore store;
   final DateTime Function() _now;
 
-  /// Wait mode never ends by itself; a longer gap than this between key
-  /// presses is time away from the piano, not practice.
-  static const waitIdleCap = Duration(seconds: 15);
+  /// The session reports every hit, miss and key press, so a longer silence
+  /// than this while "playing" is time away from the piano: wait mode left
+  /// waiting, or the app in the background. It isn't counted as practice.
+  static const idleCap = Duration(seconds: 15);
 
   late _Snap _base; // the score when the current run began (seeking back leaves earlier notes scored)
   _Snap? _last; // latest state of a run that has something to save
   double _speed = double.infinity; // slowest speed used in the run
   Duration _played = Duration.zero; // time the run has spent playing
   late DateTime _mark; // when [_played] was last brought up to date
-  bool _playing = false, _waiting = false; // session state at [_mark]
+  bool _playing = false; // session state at [_mark]
 
   _Snap _snap() {
     final s = session, stats = s.stats;
@@ -100,8 +101,12 @@ class RunRecorder {
     }
     if (c.mode != PracticeMode.listen && c.judged > _base.judged) {
       _last = c;
-      if (session.speed < _speed) _speed = session.speed;
+      // Lower it while playing only: a speed tried out during a pause isn't the
+      // run's speed. (Infinite = not set yet; it must never reach the JSON.)
+      if (_speed.isInfinite || (session.state == SessionState.playing && session.speed < _speed)) _speed = session.speed;
     }
+    // Stopped with nothing to save: time played so far isn't part of the next run.
+    if (_last == null && !_playing) _played = Duration.zero;
     if (session.state == SessionState.finished && _last != null) {
       _commit(_last!, now);
       _base = c;
@@ -111,16 +116,15 @@ class RunRecorder {
   void _addTime(DateTime now) {
     if (_playing) {
       var d = now.difference(_mark);
-      if (_waiting && d > waitIdleCap) d = waitIdleCap;
+      if (d > idleCap) d = idleCap;
       if (!d.isNegative) {
         _played += d;
-        store.addPracticeTime(now, d);
+        store.addPracticeTime(_mark.add(d), d); // a capped gap counts from its start, not on the day you came back
       }
     }
     final wasPlaying = _playing;
     _mark = now;
     _playing = session.state == SessionState.playing && session.mode != PracticeMode.listen;
-    _waiting = session.mode == PracticeMode.wait;
     if (wasPlaying && !_playing) store.savePracticeTime(); // paused, finished or stopped
   }
 
@@ -132,7 +136,16 @@ class RunRecorder {
     _last = null;
     _speed = double.infinity;
     _played = Duration.zero;
-    if (fresh < minJudgedNotes) return;
+    // Only what this run added: after seeking back, earlier notes keep their
+    // marks on screen but belong to the run before.
+    final barErrors = [for (var i = 0; i < p.barErrors.length; i++) (p.barErrors[i] - base.barErrors[i]).clamp(0, 1 << 30)];
+    final barsPlayed = [for (var i = 0; i < p.barJudged.length; i++) p.barJudged[i] > base.barJudged[i]];
+    if (fresh < minJudgedNotes) {
+      // Too short for the history, but a looped bar of three notes must still
+      // be able to cool down on the heatmap.
+      store.addTrouble(songId, barErrors: barErrors, barsPlayed: barsPlayed);
+      return;
+    }
     store.addRun(
       songId,
       RunRecord(
@@ -142,16 +155,16 @@ class RunRecorder {
         hands: p.hands,
         loopStart: p.loopStart,
         loopEnd: p.loopEnd,
-        hit: p.hit,
-        missed: p.missed,
-        wrong: p.wrong,
+        // The earlier run may have been at another speed, so a run that
+        // didn't play every note itself isn't "complete".
+        hit: p.hit - base.hit,
+        missed: p.missed - base.missed,
+        wrong: p.wrong - base.wrong,
         total: p.total,
         seconds: seconds,
       ),
-      // Only what this run added: after seeking back, earlier bars keep their
-      // marks on screen but have been counted already.
-      barErrors: [for (var i = 0; i < p.barErrors.length; i++) (p.barErrors[i] - base.barErrors[i]).clamp(0, 1 << 30)],
-      barsPlayed: [for (var i = 0; i < p.barJudged.length; i++) p.barJudged[i] > base.barJudged[i]],
+      barErrors: barErrors,
+      barsPlayed: barsPlayed,
     );
   }
 
