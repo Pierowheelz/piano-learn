@@ -12,6 +12,7 @@ import '../library/song_query.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart';
 import 'play_page.dart';
+import 'versions_menu.dart';
 
 const _sortPref = 'library.sort';
 const _sortDescendingPref = 'library.sortDescending';
@@ -37,6 +38,9 @@ class _LibraryPageState extends State<LibraryPage> {
   late bool _descending;
   late bool _listView;
   bool _importing = false;
+  final _expanded = <String>{}; // variant keys of groups opened in the list
+
+  void _toggleGroup(String key) => setState(() => _expanded.contains(key) ? _expanded.remove(key) : _expanded.add(key));
 
   SongLibrary get library => widget.services.library;
 
@@ -272,7 +276,7 @@ class _LibraryPageState extends State<LibraryPage> {
             listenable: library,
             builder: (context, _) {
               if (!library.loaded) return const Center(child: CircularProgressIndicator());
-              final songs = browseSongs(library.songs, _filter, _sort, descending: _descending);
+              final songs = groupVariants(browseSongs(library.songs, _filter, _sort, descending: _descending));
               final scopes = _scopes();
               return LayoutBuilder(builder: (context, constraints) {
                 if (constraints.maxWidth < _sidebarBreakpoint) return _main(songs, scopes, narrow: true);
@@ -297,8 +301,22 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  /// List rows: each group's lead, followed by its other variants when the group is expanded.
+  List<_Row> _rows(List<SongGroup> groups) => [
+    for (final g in groups)
+      if (g.others.isEmpty)
+        (song: g.lead, label: null, versions: 1, group: null, child: false, expanded: false)
+      else if ((variantKey(g.lead.title), [g.lead, ...g.others]) case (final key, final all)) ...[
+        (song: g.lead, label: variantLabel(g.lead, all), versions: all.length, group: key, child: false,
+            expanded: _expanded.contains(key)),
+        if (_expanded.contains(key))
+          for (final o in g.others)
+            (song: o, label: variantLabel(o, all), versions: 1, group: null, child: true, expanded: false),
+      ],
+  ];
+
   Widget _main(
-    List<SongEntry> songs,
+    List<SongGroup> songs,
     ({List<_ScopeItem> library, List<_ScopeItem> catalogue, List<_ScopeItem> mine}) scopes, {
     required bool narrow,
   }) {
@@ -405,10 +423,11 @@ class _LibraryPageState extends State<LibraryPage> {
             ? _emptyState()
             : _listView
                 ? _SongTable(
-                    songs: songs,
+                    rows: _rows(songs),
                     sort: _sort,
                     descending: _descending,
                     onSort: _setSort,
+                    onToggleGroup: _toggleGroup,
                     onOpen: _open,
                     onFavourite: library.toggleFavourite,
                     menuFor: _songMenu,
@@ -423,12 +442,29 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                     itemCount: songs.length,
                     itemBuilder: (context, i) {
-                      final s = songs[i];
+                      final (lead: s, :others) = songs[i];
                       return _SongCard(
+                        // A different group at this spot gets a fresh card, so an open versions menu never
+                        // shows another song's versions.
+                        key: ValueKey(variantKey(s.title)),
                         song: s,
                         onOpen: () => _open(s),
                         onFavourite: () => library.toggleFavourite(s),
                         menu: _songMenu(s),
+                        versions: others.isEmpty
+                            ? null
+                            : VersionsMenu(
+                                variants: [s, ...others],
+                                current: s,
+                                onPick: _open,
+                                onFavourite: library.toggleFavourite,
+                                builder: (context, controller) => _VersionsPill(
+                                  label: '${others.length + 1}',
+                                  tooltip: '${others.length + 1} versions',
+                                  icon: Icons.expand_more,
+                                  onTap: () => controller.isOpen ? controller.close() : controller.open(),
+                                ),
+                              ),
                       );
                     },
                   ),
@@ -628,23 +664,63 @@ const List<_Column> _columns = [
   (sort: SongSort.lastPlayed, label: 'Last played', flex: 0, width: 116, minWidth: 860),
 ];
 
+/// One list row. A group's lead carries the variant count; its other variants follow as child rows.
+typedef _Row = ({SongEntry song, String? label, int versions, String? group, bool child, bool expanded});
+
+/// The small "2 ▾" pill that opens a song's other versions.
+class _VersionsPill extends StatelessWidget {
+  const _VersionsPill({required this.label, required this.icon, required this.onTap, required this.tooltip});
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final pill = InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      // The padding widens the touch target around the 24px pill.
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+        child: Container(
+          height: 24,
+          padding: const EdgeInsets.only(left: 8, right: 4),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(label, style: theme.textTheme.labelMedium),
+            Icon(icon, size: 16),
+          ]),
+        ),
+      ),
+    );
+    return Tooltip(message: tooltip, child: pill);
+  }
+}
+
 /// The list view: one row per song, with sortable column headers. Less important columns drop off
 /// as the space narrows.
 class _SongTable extends StatelessWidget {
   const _SongTable({
-    required this.songs,
+    required this.rows,
     required this.sort,
     required this.descending,
     required this.onSort,
+    required this.onToggleGroup,
     required this.onOpen,
     required this.onFavourite,
     required this.menuFor,
   });
 
-  final List<SongEntry> songs;
+  final List<_Row> rows;
   final SongSort sort;
   final bool descending;
   final ValueChanged<SongSort> onSort;
+  final ValueChanged<String> onToggleGroup;
   final ValueChanged<SongEntry> onOpen;
   final ValueChanged<SongEntry> onFavourite;
   final Widget Function(SongEntry) menuFor;
@@ -662,11 +738,40 @@ class _SongTable extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final cols = _columns.where((c) => constraints.maxWidth >= c.minWidth).toList();
 
-      Widget content(_Column c, SongEntry s) {
+      Widget content(_Column c, _Row r) {
         Widget text(String v, [TextStyle? style]) => Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+        final s = r.song;
         final best = s.best;
         return switch (c.sort) {
-          SongSort.title => text(s.title, theme.textTheme.bodyLarge),
+          SongSort.title when r.child => Row(children: [
+            const SizedBox(width: 8),
+            Icon(Icons.subdirectory_arrow_right, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Flexible(child: text(r.label!, muted)),
+          ]),
+          SongSort.title => Row(children: [
+            Flexible(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: s.title),
+                  if (r.label != null && r.label != variantSubtitle(s.title))
+                    TextSpan(text: '  ·  ${r.label}', style: muted),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
+              ),
+            ),
+            if (r.group != null) ...[
+              const SizedBox(width: 4),
+              _VersionsPill(
+                label: '${r.versions}',
+                tooltip: r.expanded ? 'Hide versions' : 'Show ${r.versions} versions',
+                icon: r.expanded ? Icons.expand_less : Icons.expand_more,
+                onTap: () => onToggleGroup(r.group!),
+              ),
+            ],
+          ]),
           SongSort.composer => text(s.composer ?? '—', muted),
           SongSort.category => text(s.categoryLabel, muted),
           SongSort.key => text(s.keyName),
@@ -715,13 +820,17 @@ class _SongTable extends StatelessWidget {
           child: ListView.builder(
             padding: const EdgeInsets.only(bottom: 96),
             itemExtent: 52,
-            itemCount: songs.length,
+            itemCount: rows.length,
             itemBuilder: (context, i) {
-              final s = songs[i];
+              final r = rows[i];
+              final s = r.song;
               return InkWell(
                 onTap: () => onOpen(s),
                 child: DecoratedBox(
-                  decoration: BoxDecoration(border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
+                  decoration: BoxDecoration(
+                    color: r.child ? scheme.surfaceContainerLow : null,
+                    border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(children: [
@@ -735,7 +844,7 @@ class _SongTable extends StatelessWidget {
                           onPressed: () => onFavourite(s),
                         ),
                       ),
-                      for (final c in cols) _cell(c, content(c, s)),
+                      for (final c in cols) _cell(c, content(c, r)),
                       SizedBox(width: 48, child: menuFor(s)),
                     ]),
                   ),
@@ -793,11 +902,19 @@ class _MenuChip<T> extends StatelessWidget {
 }
 
 class _SongCard extends StatelessWidget {
-  const _SongCard({required this.song, required this.onOpen, required this.onFavourite, required this.menu});
+  const _SongCard({
+    super.key,
+    required this.song,
+    required this.onOpen,
+    required this.onFavourite,
+    required this.menu,
+    this.versions,
+  });
   final SongEntry song;
   final VoidCallback onOpen;
   final VoidCallback onFavourite;
   final Widget menu;
+  final Widget? versions; // menu of the song's other variants, if it has any
 
   @override
   Widget build(BuildContext context) {
@@ -822,6 +939,8 @@ class _SongCard extends StatelessWidget {
                   ]),
                 ),
               ),
+              // In the header, beside the buttons, so it adds no height to the fixed-height card.
+              if (versions case final v?) Padding(padding: const EdgeInsets.only(top: 4), child: v),
               IconButton(
                 tooltip: song.favourite ? 'Remove from favourites' : 'Add to favourites',
                 icon: Icon(song.favourite ? Icons.favorite : Icons.favorite_border),

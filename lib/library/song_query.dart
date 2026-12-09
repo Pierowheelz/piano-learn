@@ -132,6 +132,69 @@ List<SongEntry> browseSongs(Iterable<SongEntry> songs, SongFilter filter, SongSo
   return [for (final k in keyed) k.song];
 }
 
+/// A song shown once in the browser, with its other matching variants tucked under it.
+typedef SongGroup = ({SongEntry lead, List<SongEntry> others});
+
+/// Groups variants of the same song in [sorted] (the output of [browseSongs]). Each group sits where its
+/// lead sorts, and the others keep their sorted order.
+List<SongGroup> groupVariants(List<SongEntry> sorted) {
+  final buckets = <String, List<SongEntry>>{};
+  for (final s in sorted) {
+    buckets.putIfAbsent(variantKey(s.title), () => []).add(s);
+  }
+  final position = {for (final (i, s) in sorted.indexed) s.id: i};
+  final groups = [
+    for (final b in buckets.values)
+      if (leadOf(b) case final lead) (lead: lead, others: [for (final s in b) if (s != lead) s]),
+  ];
+  return groups..sort((a, b) => position[a.lead.id]!.compareTo(position[b.lead.id]!));
+}
+
+/// The variant that stands for its group: the one played most recently, then a favourite, then the easiest.
+SongEntry leadOf(Iterable<SongEntry> variants) => variants.reduce((a, b) {
+  final c = switch ((a.lastPlayed, b.lastPlayed)) {
+    (null, null) => 0,
+    (null, _) => 1,
+    (_, null) => -1,
+    (final x?, final y?) => y.compareTo(x),
+  };
+  if (c != 0) return c < 0 ? a : b;
+  if (a.favourite != b.favourite) return a.favourite ? a : b;
+  if (a.difficulty != b.difficulty) return a.difficulty < b.difficulty ? a : b;
+  return a.id.compareTo(b.id) <= 0 ? a : b;
+});
+
+/// [song] and the other variants of it in [songs] that aren't hidden.
+List<SongEntry> variantsOf(Iterable<SongEntry> songs, SongEntry song) {
+  final key = variantKey(song.title);
+  return [for (final s in songs) if (s == song || (!s.hidden && variantKey(s.title) == key)) s];
+}
+
+/// Tells variants apart: the title's "(…)" subtitle, else where the song came from, plus the key if that
+/// still leaves two the same.
+String variantLabel(SongEntry s, Iterable<SongEntry> variants) {
+  String base(SongEntry e) =>
+      variantSubtitle(e.title) ??
+      (!e.bundled ? 'Imported' : (e.id.startsWith('cat:church/') ? 'Lead sheet' : 'Piano'));
+  final label = base(s);
+  return variants.any((v) => v != s && base(v) == label) ? '$label · ${s.keyName}' : label;
+}
+
+/// A one-word "(…)" at the end of a title, which [variantKey] drops and [variantLabel] shows.
+final _subtitle = RegExp(r'\s*\(\s*([^()\s]+)\s*\)\s*$');
+String? variantSubtitle(String title) => _subtitle.firstMatch(title)?.group(1);
+
+/// Songs with the same key are variants of one song: titles match after folding case, accents and punctuation
+/// and dropping a one-word "(…)" subtitle (a tune, artist or arrangement name), so "Nothing But The Blood
+/// (Plainfield)" pairs with "Nothing but the Blood". Longer subtitles name a different song, as in
+/// "Amazing Grace (My Chains Are Gone)", so they stay.
+String variantKey(String title) => foldForSearch(title)
+    .replaceFirst(_subtitle, '')
+    .replaceAll('&', ' and ')
+    .replaceAll(RegExp(r"[^\p{L}\p{N}\s]", unicode: true), '')
+    .trim()
+    .replaceAll(RegExp(r'\s+'), ' ');
+
 /// Plain replacement → the characters it stands for.
 const _foldGroups = {
   'a': 'àáâãäåāăą', 'c': 'çćč', 'd': 'ď', 'e': 'èéêëēěę', 'g': 'ğ', 'i': 'ìíîïīı', 'l': 'ł', 'n': 'ñńň', //

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_services.dart';
 import '../library/song_library.dart';
+import '../library/song_query.dart';
 import '../notation/score_view.dart';
 import '../practice/practice_session.dart';
 import '../score/fingering.dart';
@@ -10,6 +11,7 @@ import '../score/score.dart';
 import 'bar_map.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
+import 'versions_menu.dart';
 
 /// Loads a song, then shows the practice screen.
 class PlayPage extends StatefulWidget {
@@ -58,16 +60,48 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// Switches to another variant of this song.
+  void _switchTo(SongEntry song) {
+    if (song == widget.song) return;
+    widget.services.library.markPlayed(song);
+    Navigator.of(context)
+        .pushReplacement(MaterialPageRoute(builder: (_) => PlayPage(services: widget.services, song: song)));
+  }
+
+  /// The title, which opens a menu of the song's other versions when it has some.
+  Widget _title() {
+    final song = widget.song;
+    final variants = variantsOf(widget.services.library.songs, song);
+    final subtitle = [?song.composer, if (variants.length > 1) variantLabel(song, variants)].join(' · ');
+    final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(song.title),
+      if (subtitle.isNotEmpty) Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+    ]);
+    if (variants.length < 2) return header;
+    return VersionsMenu(
+      variants: variants,
+      current: song,
+      onPick: _switchTo,
+      builder: (context, controller) => InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => controller.isOpen ? controller.close() : controller.open(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: header),
+            const Icon(Icons.arrow_drop_down),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
     return Scaffold(
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.song.title),
-          if (widget.song.composer != null)
-            Text(widget.song.composer!, style: Theme.of(context).textTheme.bodySmall),
-        ]),
+        title: ListenableBuilder(listenable: widget.services.library, builder: (_, _) => _title()),
         actions: [
           ListenableBuilder(
             listenable: widget.services.library,

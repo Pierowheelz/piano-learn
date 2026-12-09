@@ -4,6 +4,7 @@ import 'package:piano_learn/library/song_query.dart';
 
 SongEntry song(
   String title, {
+  String? id,
   String? composer,
   String key = 'C major',
   int difficulty = 1,
@@ -19,7 +20,7 @@ SongEntry song(
   Set<String>? categories,
 }) =>
     SongEntry(
-      id: title,
+      id: id ?? title,
       title: title,
       composer: composer,
       keyName: key,
@@ -139,5 +140,46 @@ void main() {
     expect([fresh.favourite, fresh.best, fresh.plays, fresh.lastPlayed, fresh.hidden, fresh.categories],
         [true, 0.8, 2, DateTime(2026, 6), true, {'Daily'}]);
     expect(song('New').keepUserState(null).plays, 0);
+  });
+
+  test('variant keys ignore case, punctuation, "&" and a trailing subtitle', () {
+    expect(variantKey('God Rest Ye Merry, Gentlemen'), variantKey('God Rest Ye Merry Gentlemen'));
+    expect(variantKey('What Child Is This?'), variantKey('What Child is This'));
+    expect(variantKey('Nothing But The Blood (Plainfield)'), variantKey('Nothing but the Blood'));
+    expect(variantKey('Rock & Roll'), variantKey('Rock and Roll'));
+    expect(variantKey('Take My Life (Traditional)'), isNot(variantKey('Take My Life and Let It Be')));
+    expect(variantKey('Amazing Grace (My Chains Are Gone)'), isNot(variantKey('Amazing Grace')));
+  });
+
+  test('variants group under the most recently played, placed where that lead sorts', () {
+    final a = song('And Can It Be', id: 'cat:public/a', bundled: true, difficulty: 3);
+    final b = song('And Can It Be', id: 'cat:church/a', bundled: true, difficulty: 2, lastPlayed: DateTime(2026, 5));
+    final c = song('Blessed Assurance');
+    final z = song('Zebra (Easy)', difficulty: 4, lastPlayed: DateTime(2026, 1));
+    final z2 = song('Zebra', difficulty: 1);
+    final sorted = browseSongs([z2, c, b, a, z], const SongFilter(), SongSort.difficulty);
+    final groups = groupVariants(sorted);
+    expect([for (final g in groups) g.lead.id], ['Blessed Assurance', 'cat:church/a', 'Zebra (Easy)']);
+    expect(groups[1].others, [a]);
+    expect(groups[2].others, [z2]);
+    expect(variantLabel(a, [a, b]), 'Piano');
+    expect(variantLabel(b, [a, b]), 'Lead sheet');
+    expect(variantLabel(z, [z, z2]), 'Easy');
+    expect(variantLabel(z2, [z, z2]), 'Imported');
+    // Without plays, a favourite leads, then the easier one.
+    expect(leadOf([a, song('And Can It Be', id: 'x', favourite: true, difficulty: 5)]).id, 'x');
+    expect(leadOf([a, song('And Can It Be', id: 'y', difficulty: 1)]).id, 'y');
+  });
+
+  test('labels that would clash add the key; hidden variants drop out unless current', () {
+    final a = song('Silent Night', id: '1', key: 'C major');
+    final b = song('Silent Night', id: '2', key: 'B♭ major');
+    final h = song('Silent Night', id: '3', hidden: true);
+    expect(variantLabel(a, [a, b]), 'Imported · C major');
+    final m1 = song('Amazing Grace (My Chains Are Gone)', id: 'm1');
+    final m2 = song('Amazing Grace (My Chains Are Gone)', id: 'cat:church/m2', bundled: true);
+    expect([variantLabel(m1, [m1, m2]), variantLabel(m2, [m1, m2])], ['Imported', 'Lead sheet']);
+    expect(variantsOf([a, b, h], a), [a, b]);
+    expect(variantsOf([a, b, h], h), [a, b, h]);
   });
 }
