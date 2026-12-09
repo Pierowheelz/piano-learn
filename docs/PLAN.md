@@ -41,7 +41,7 @@ lib/
 ## Milestones
 
 1. ✅ **MVP: keyboard to staff.** USB and Bluetooth MIDI, connection panel, device memory, auto-reconnect, range detection, live grand staff.
-2. ✅ **Score display.** MusicXML/MXL import (repeats and endings unrolled, ties, voices, computed accidentals, beams and stems). Single-line strip layout showing the current line plus the next lines, scrolling up line by line.
+2. ✅ **Score display.** MusicXML/MXL import (repeats, endings and D.C./D.S. jumps unrolled, ties, voices, computed accidentals, beams and stems, octave lines, slurs, tuplets, grace notes, articulations, pedal; see MusicXML support below). Single-line strip layout showing the current line plus the next lines, scrolling up line by line.
 3. ✅ **Play mode.** Sweep cursor, speed 25–100%, Tempo and Wait modes, green/grey scoring, red dots for wrong notes, count-in, metronome, left/right/both hands.
 4. ✅ **Practice loop.** Bar strip with draggable loop start and end handles; tap a bar to jump there.
 5. **Library and search.** ✅ Local library with bundled samples, import, key, difficulty and best score. ✅ Bundled catalogue: 100 public-domain/CC0 piano arrangements from PDMX (assets/catalogue/public, metadata in catalogue.json) plus personal church lead sheets converted from CCLI PDFs (tool/church.py; CCLI material, so the repo stays private), plus 36 Minecraft (C418), Studio Ghibli and anime piano arrangements from PDMX (assets/catalogue/soundtracks; fan arrangements of copyrighted music, personal use only; two are folded from ensemble scores with tool/reduce_parts.py), filtered by category. Rebuild indexes with `dart run tool/build_catalogue.dart <dirs>`. ✅ Browser: sidebar of categories (catalogue + your own), grid and list views with sortable columns, accent-insensitive search, favourites, hide songs, filters, play history, edit/remove imports. ⬜ MIDI file import.
@@ -49,8 +49,25 @@ lib/
 7. ✅ **Practice section** (peer of the library, `lib/ui/practice_page.dart`, engine in `lib/exercises/`). Scales (major, natural/harmonic/melodic minor, 1–2 octaves, standard fingering), arpeggios, contrary motion, chromatic, five-finger patterns, Hanon No. 1 and an I–IV–V–I cadence in all 24 keys, hands separate or together. Procedural sight reading: key + level 1–5, seeded so a piece is repeatable, "New piece" for another. Generated as MusicXML and run through the normal parser. Best scores per exercise in prefs.
 8. **PDF import.** Audiveris on Windows (PDF → MusicXML), then import.
 
+### MusicXML support
+`dart run tool/audit_musicxml.dart <dirs>` lists the elements and attributes the bundled files use that the parser does not read, ranked by how many songs use them (`--all` lists everything). `RENDER_DIR=<dir> RENDER_SONGS="public/mountain_king.mxl:58,..." flutter test test/render_scores_test.dart` paints songs with the real `ScorePainter` to PNG files for checking by eye (`RENDER_SP`, `RENDER_LINES`, `RENDER_WIDTH` change the size).
+
+**Playback order:** repeats, voltas (including 1st-time-only bars and `times`, or "3x" written by the repeat sign) and jumps are unrolled into the order the bars are played (`playbackOrder`). Jumps: segno, coda, To Coda, Fine, D.C. and D.S., read from `<sound>` attributes or, when a direction has none, from its words ("D.C. al Fine", "D.S. al Coda", "To Coda", "Fine", "Coda") and segno/coda signs. An unlabelled coda sign is "To Coda" unless it is the last one. Each jump is taken once, and repeats are not taken again after it (the last volta is played), as is conventional. "al Fine" with no Fine marked ends at the last double barline before the jump (Swing Low).
+
+**Pitches:** MusicXML pitches under an octave line (8va/8vb/15ma/15mb) are the sounding ones, so scoring and sound use `ScoreNote.pitch` and the staff uses `ScoreNote.written`. In a transposing part (`<transpose>`) the file has the written pitch and the parser computes the sounding one. Ties pair with a note of the same key that ends where the continuation starts, preferring the same voice and staff.
+
+**Parts:** a 2-staff part (one named piano first), else the two parts named piano in an ensemble score, else the only two parts as right and left hand, else the first part.
+
+**Drawn:** clefs (also inside a bar, with room made), keys, time signatures (C and ¢ symbols), notes, rests (not invisible ones), accidentals, dots, beams, stems, ties, slurs (dashed when the file says so), tuplet numbers and brackets (also guessed from `<time-modification>` when a file has no `<tuplet>` marks), grace notes (small, slashed, beamed; drawn only, never played or scored), staccato, staccatissimo, tenuto, accent, marcato, fermatas, trills, mordents, turns, arpeggio lines, single-note tremolo strokes, 8va/8vb/15ma lines, sustain pedal (Ped. with a line and change notches, or Ped. … ✱), segno/coda signs and D.C./D.S./Fine/To Coda text. A wrong key played under an 8va line is drawn where it would be written.
+
 ### Known notation gaps
-Slurs, dynamics, tuplet brackets, grace notes (skipped, not scored), and spacing for mid-measure clef changes.
+- Chord symbols (`<harmony>`) and dynamics (`<dynamics>`, `<wedge>`) are handled on their own branches.
+- Not drawn: lyrics, other direction text (tempo words, rit., section names), rehearsal marks, breath marks and caesuras, glissandos, trill extension lines, two-note tremolos, notehead shapes (x, slashes, parentheses), string numbers, volta brackets and repeat barlines (the score is shown unrolled).
+- Grace notes are not played in Listen mode or play-along. After-graces at the end of a bar are drawn before the next note.
+- Marks outside the staves (8va lines, pedal, high slurs and tuplet numbers, jump text) can overlap the neighbouring system, which sits close; the layout has a fixed system height.
+- One key signature per bar for both staves: a key change in the middle of a bar applies from its start, and per-staff keys (`<key number>`) are not read. A transposing part shows its written key.
+- Tuplets that cross a barline and nested tuplets are not bracketed. Slurs and ties are paired in playing order, so one that crosses a jump (D.C., repeat) can link to the wrong bar or be dropped.
+- Words that ask for something not in the markup ("RH 8va on repeat", "2nd time") are not acted on.
 
 ## Open questions (later)
 
