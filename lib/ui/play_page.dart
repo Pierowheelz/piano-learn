@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_services.dart';
+import '../exercises/exercises.dart';
+import '../exercises/sight_reading.dart';
 import '../library/song_library.dart';
 import '../library/song_query.dart';
 import '../notation/score_view.dart';
@@ -15,17 +17,84 @@ import 'song_progress.dart';
 import 'trouble_bar_strip.dart';
 import 'versions_menu.dart';
 
-/// Loads a song, then shows the practice screen.
+/// What the practice screen plays: a library song or a generated exercise.
+class PlaySource {
+  PlaySource({
+    required this.id,
+    required this.title,
+    this.subtitle,
+    required this.load,
+    this.onOpen,
+    this.onFinished,
+    this.song,
+    this.next,
+    this.barHistory = true,
+  });
+
+  /// A song from the library (favourite button, best score saved on the song).
+  factory PlaySource.song(AppServices services, SongEntry song) => PlaySource(
+        id: song.id,
+        title: song.title,
+        subtitle: song.composer,
+        song: song,
+        load: () => services.library.loadScore(song),
+        onFinished: (acc) => services.library.recordResult(song, acc),
+      );
+
+  /// A scale, arpeggio or warm-up.
+  factory PlaySource.exercise(AppServices services, ExerciseSpec spec) => PlaySource(
+        id: spec.id,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        load: () async => spec.build(),
+        onOpen: () => services.exercises.markPlayed(spec.id),
+        onFinished: (acc) => services.exercises.recordResult(spec.id, acc),
+      );
+
+  /// A generated sight-reading piece; "New piece" makes another at the same level.
+  factory PlaySource.sightReading(AppServices services, SightReadingSpec spec) => PlaySource(
+        id: spec.id,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        load: () async => spec.build(),
+        onOpen: () => services.exercises.markPlayed(spec.id),
+        onFinished: (acc) => services.exercises.recordResult(spec.id, acc),
+        next: () => PlaySource.sightReading(services, spec.next()),
+        barHistory: false,
+      );
+
+  /// Key for the run history (lib/progress/).
+  final String id;
+
+  /// Whether this id is always the same music, so trouble can be tallied per
+  /// bar. Not for sight reading: every piece at a level shares one id.
+  final bool barHistory;
+
+  final String title;
+  final String? subtitle;
+  final Future<Score> Function() load;
+
+  /// Called when the page opens this source (e.g. to count a play).
+  final VoidCallback? onOpen;
+  final void Function(double accuracy)? onFinished;
+  final SongEntry? song;
+
+  /// Makes the next piece to play, if this kind of source has one.
+  final PlaySource Function()? next;
+}
+
+/// Loads a song or exercise, then shows the practice screen.
 class PlayPage extends StatefulWidget {
-  const PlayPage({super.key, required this.services, required this.song});
+  const PlayPage({super.key, required this.services, required this.source});
   final AppServices services;
-  final SongEntry song;
+  final PlaySource source;
 
   @override
   State<PlayPage> createState() => _PlayPageState();
 }
 
 class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
+  late PlaySource _source = widget.source;
   PracticeSession? _session;
   RunRecorder? _recorder; // saves each run to the history
   Map<int, int> _fingers = const {};
@@ -38,24 +107,56 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
   }
 
   Future<void> _load() async {
+    // After this frame: called from initState, this would otherwise notify
+    // listeners (the practice section's best scores) in the middle of a build.
+    Future.microtask(() => _source.onOpen?.call());
     try {
-      final Score score = await widget.services.library.loadScore(widget.song);
-      if (!mounted) return;
+      final source = _source;
+      final Score score = await source.load();
+      if (!mounted || source != _source) return;
       final fingers = suggestFingering(score);
+      final previous = _session;
+      final session = PracticeSession(
+        score: score,
+        keyboard: widget.services.keyboard,
+        metronome: widget.services.metronome,
+        sound: widget.services.sound,
+        vsync: this,
+      )..playAlong = widget.services.playAlong;
+      // An exercise's best is for the hands it's written for, not a one-hand run of it.
+      session.onFinished = (acc) {
+        final offStaff = switch (session.hands) { Hands.both => -1, Hands.right => 1, Hands.left => 0 };
+        if (source.song != null || score.notes.every((n) => n.staff != offStaff)) source.onFinished?.call(acc);
+      };
+      // A new piece keeps the settings you were practising with.
+      if (previous != null) {
+        session
+          ..setMode(previous.mode)
+          ..setSpeed(previous.speed)
+          ..setHands(previous.hands)
+          ..setMetronome(previous.metronomeOn);
+        _recorder?.dispose(); // before its session: saves a run that's still going
+        previous.dispose();
+      }
       setState(() {
         _fingers = fingers;
-        _session = PracticeSession(
-          score: score,
-          keyboard: widget.services.keyboard,
-          metronome: widget.services.metronome,
-          synth: widget.services.synth,
-          vsync: this,
-        )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
+        _session = session;
       });
-      _recorder = RunRecorder(_session!, songId: widget.song.id, store: widget.services.progress);
+      _recorder = RunRecorder(session, songId: source.id, store: widget.services.progress, trackBars: source.barHistory);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  /// Swaps in the source's next piece (sight reading).
+  void _next() {
+    final next = _source.next?.call();
+    if (next == null) return;
+    setState(() {
+      _source = next;
+      _error = null;
+    });
+    _load();
   }
 
   @override
@@ -67,15 +168,21 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
 
   /// Switches to another variant of this song.
   void _switchTo(SongEntry song) {
-    if (song == widget.song) return;
+    if (song == _source.song) return;
     widget.services.library.markPlayed(song);
-    Navigator.of(context)
-        .pushReplacement(MaterialPageRoute(builder: (_) => PlayPage(services: widget.services, song: song)));
+    Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => PlayPage(services: widget.services, source: PlaySource.song(widget.services, song))));
   }
 
   /// The title, which opens a menu of the song's other versions when it has some.
   Widget _title() {
-    final song = widget.song;
+    final song = _source.song;
+    if (song == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_source.title),
+        if (_source.subtitle != null) Text(_source.subtitle!, style: Theme.of(context).textTheme.bodySmall),
+      ]);
+    }
     final variants = variantsOf(widget.services.library.songs, song);
     final subtitle = [?song.composer, if (variants.length > 1) variantLabel(song, variants)].join(' · ');
     final header = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -104,29 +211,41 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final session = _session;
+    final song = _source.song;
+    final canNext = _source.next != null;
     return Scaffold(
       appBar: AppBar(
         title: ListenableBuilder(listenable: widget.services.library, builder: (_, _) => _title()),
         actions: [
-          ListenableBuilder(
-            listenable: widget.services.library,
-            builder: (context, _) {
-              final fav = widget.song.favourite;
-              return IconButton(
-                tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
-                icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? Colors.pink : null),
-                onPressed: () => widget.services.library.toggleFavourite(widget.song),
-              );
-            },
-          ),
+          if (canNext)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.tonalIcon(
+                icon: const Icon(Icons.casino_outlined),
+                label: const Text('New piece'),
+                onPressed: _next,
+              ),
+            ),
+          if (song != null)
+            ListenableBuilder(
+              listenable: widget.services.library,
+              builder: (context, _) {
+                final fav = song.favourite;
+                return IconButton(
+                  tooltip: fav ? 'Remove from favourites' : 'Add to favourites',
+                  icon: Icon(fav ? Icons.favorite : Icons.favorite_border, color: fav ? Colors.pink : null),
+                  onPressed: () => widget.services.library.toggleFavourite(song),
+                );
+              },
+            ),
           IconButton(
             tooltip: 'Progress',
             icon: const Icon(Icons.insights),
             onPressed: () => showSongProgress(
               context,
               progress: widget.services.progress,
-              songId: widget.song.id,
-              title: widget.song.title,
+              songId: _source.id,
+              title: _source.title,
               barLabel: session == null ? null : (i) => session.score.measures[i].number,
             ),
           ),
@@ -137,20 +256,28 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
       ),
       endDrawer: ConnectionPanel(midi: widget.services.midi),
       body: _error != null
-          ? Center(child: Text('Could not open this song:\n$_error', textAlign: TextAlign.center))
+          ? Center(child: Text('Could not open this ${song != null ? 'song' : 'exercise'}:\n$_error', textAlign: TextAlign.center))
           : session == null
               ? const Center(child: CircularProgressIndicator())
-              : _PracticeBody(session: session, services: widget.services, fingers: _fingers, songId: widget.song.id),
+              : _PracticeBody(
+                  key: ObjectKey(session),
+                  session: session,
+                  services: widget.services,
+                  fingers: _fingers,
+                  songId: _source.id,
+                  onNext: canNext ? _next : null,
+                ),
     );
   }
 }
 
 class _PracticeBody extends StatelessWidget {
-  const _PracticeBody({required this.session, required this.services, required this.fingers, required this.songId});
+  const _PracticeBody({super.key, required this.session, required this.services, required this.fingers, required this.songId, this.onNext});
   final String songId;
   final PracticeSession session;
   final AppServices services;
   final Map<int, int> fingers;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -183,7 +310,7 @@ class _PracticeBody extends StatelessWidget {
                   valueListenable: services.showFingering,
                   builder: (context, show, _) => ScoreView(session: session, colors: colors, fingers: fingers, showFingering: show),
                 ),
-                _Overlay(session: session),
+                _Overlay(session: session, onNext: onNext),
               ]),
             ),
           ),
@@ -263,6 +390,23 @@ class _Toolbar extends StatelessWidget {
                 value: s.hands,
                 items: const {Hands.both: 'Both hands', Hands.right: 'Right hand only', Hands.left: 'Left hand only'},
                 onSelected: s.setHands,
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.piano_outlined),
+                label: const Text('Play along'),
+                tooltip: s.canPlayAlong
+                    ? 'The app plays the other hand while you practise this one'
+                    : s.mode == PracticeMode.listen
+                        ? 'Play along works in Tempo and Wait modes'
+                        : 'Pick one hand to have the app play the other',
+                selected: s.playAlong && s.canPlayAlong,
+                onSelected: s.canPlayAlong
+                    ? (on) {
+                        s.setPlayAlong(on);
+                        services.playAlong = on;
+                      }
+                    : null,
               ),
             ],
             gap,
@@ -346,8 +490,9 @@ class _Menu<T> extends StatelessWidget {
 
 /// Count-in numbers and the end-of-song result card.
 class _Overlay extends StatelessWidget {
-  const _Overlay({required this.session});
+  const _Overlay({required this.session, this.onNext});
   final PracticeSession session;
+  final VoidCallback? onNext;
 
   @override
   Widget build(BuildContext context) {
@@ -387,7 +532,14 @@ class _Overlay extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text('${s.hit} of ${s.total} notes correct · ${s.missed} missed · ${s.wrong} wrong'),
                 const SizedBox(height: 20),
-                FilledButton.icon(onPressed: session.restart, icon: const Icon(Icons.replay), label: const Text('Play again')),
+                Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
+                  if (onNext != null)
+                    OutlinedButton.icon(onPressed: session.restart, icon: const Icon(Icons.replay), label: const Text('Play again'))
+                  else
+                    FilledButton.icon(onPressed: session.restart, icon: const Icon(Icons.replay), label: const Text('Play again')),
+                  if (onNext != null)
+                    FilledButton.icon(onPressed: onNext, icon: const Icon(Icons.casino_outlined), label: const Text('New piece')),
+                ]),
               ]),
             ),
           ),

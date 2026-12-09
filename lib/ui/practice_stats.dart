@@ -14,12 +14,21 @@ class PracticeTimeButton extends StatelessWidget {
       listenable: progress,
       builder: (context, _) {
         final today = progress.practiceDays[dayKey(DateTime.now())] ?? 0;
+        void open() => showDialog<void>(context: context, builder: (_) => _PracticeStatsDialog(progress: progress));
+        // Icon only where the app bar is tight (tablet in portrait).
+        if (MediaQuery.sizeOf(context).width < 700) {
+          return IconButton(
+            tooltip: 'Practice time: today ${formatPracticeTime(today)}',
+            icon: const Icon(Icons.schedule),
+            onPressed: open,
+          );
+        }
         return Tooltip(
           message: 'Practice time',
           child: TextButton.icon(
             icon: const Icon(Icons.schedule),
             label: Text('Today ${formatPracticeTime(today)}'),
-            onPressed: () => showDialog<void>(context: context, builder: (_) => _PracticeStatsDialog(progress: progress)),
+            onPressed: open,
           ),
         );
       },

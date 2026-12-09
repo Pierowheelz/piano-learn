@@ -7,7 +7,7 @@ import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'practice/metronome.dart';
 import 'practice/piano_synth.dart';
-import 'ui/library_page.dart';
+import 'ui/home_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +27,7 @@ Future<void> main() async {
     // After the library: the first run carries its best scores into the history.
     services.library.load().then((_) => services.progress.load(legacyBests: {
           for (final s in services.library.songs) s.id: ?s.best,
+          for (final (id, r) in services.exercises.recent) id: ?r.best,
         })),
   ]);
 }
@@ -49,7 +50,7 @@ class PianoLearnApp extends StatelessWidget {
           colorScheme: ColorScheme.fromSeed(seedColor: seed).copyWith(surface: Colors.white, onSurface: Colors.black),
         ),
         darkTheme: ThemeData(colorSchemeSeed: seed, brightness: Brightness.dark),
-        home: LibraryPage(services: services),
+        home: HomeShell(services: services),
       ),
     );
   }

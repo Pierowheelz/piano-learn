@@ -31,7 +31,7 @@ extension on _Snap {
 /// are reset (restart, or seeking back), when mode, hands or loop section
 /// change, and when the page closes. Pausing and carrying on is one run.
 class RunRecorder {
-  RunRecorder(this.session, {required this.songId, required this.store, DateTime Function()? now})
+  RunRecorder(this.session, {required this.songId, required this.store, this.trackBars = true, DateTime Function()? now})
       : _now = now ?? DateTime.now {
     _base = _snap();
     _mark = _now();
@@ -41,6 +41,9 @@ class RunRecorder {
   final PracticeSession session;
   final String songId;
   final ProgressStore store;
+
+  /// Whether to tally trouble per bar. Off when [songId] isn't one fixed score.
+  final bool trackBars;
   final DateTime Function() _now;
 
   /// The session reports every hit, miss and key press, so a longer silence
@@ -143,7 +146,7 @@ class RunRecorder {
     if (fresh < minJudgedNotes) {
       // Too short for the history, but a looped bar of three notes must still
       // be able to cool down on the heatmap.
-      store.addTrouble(songId, barErrors: barErrors, barsPlayed: barsPlayed);
+      if (trackBars) store.addTrouble(songId, barErrors: barErrors, barsPlayed: barsPlayed);
       return;
     }
     store.addRun(
@@ -163,8 +166,8 @@ class RunRecorder {
         total: p.total,
         seconds: seconds,
       ),
-      barErrors: barErrors,
-      barsPlayed: barsPlayed,
+      barErrors: trackBars ? barErrors : null,
+      barsPlayed: trackBars ? barsPlayed : null,
     );
   }
 

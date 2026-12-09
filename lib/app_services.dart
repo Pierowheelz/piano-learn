@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'exercises/exercise_progress.dart';
 import 'input/keyboard_state.dart';
 import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
+import 'midi/midi_out.dart';
 import 'practice/metronome.dart';
+import 'practice/note_output.dart';
 import 'practice/piano_synth.dart';
 import 'progress/progress_store.dart';
 
@@ -12,7 +15,8 @@ import 'progress/progress_store.dart';
 class AppServices {
   AppServices({required this.keyboard, required this.midi, required this.library, required this.metronome, required this.synth, required this.prefs})
       : themeMode = ValueNotifier(ThemeMode.values.asNameMap()[prefs.getString('themeMode')] ?? ThemeMode.system),
-        showFingering = ValueNotifier(prefs.getBool('showFingering') ?? false);
+        showFingering = ValueNotifier(prefs.getBool('showFingering') ?? false),
+        exercises = ExerciseProgress(prefs);
 
   final KeyboardState keyboard;
   final MidiConnection midi;
@@ -22,7 +26,14 @@ class AppServices {
   final ProgressStore progress = ProgressStore();
   final Metronome metronome;
   final PianoSynth synth;
+
+  /// The app's own notes: on the piano over MIDI if that's switched on in the
+  /// connection panel and a keyboard is connected, otherwise on [synth].
+  late final NoteOutput sound = MidiOut(midi, fallback: synth);
   final SharedPreferences prefs;
+
+  /// Best scores and history for scales, warm-ups and sight reading.
+  final ExerciseProgress exercises;
 
   /// Light / dark choice, remembered. System default until first toggled.
   final ValueNotifier<ThemeMode> themeMode;
@@ -39,6 +50,10 @@ class AppServices {
     showFingering.value = on;
     prefs.setBool('showFingering', on);
   }
+
+  /// Hands-separate practice: the app plays the other hand. On by default.
+  bool get playAlong => prefs.getBool('playAlong') ?? true;
+  set playAlong(bool on) => prefs.setBool('playAlong', on);
 }
 
 /// App-bar button that switches between light and dark.

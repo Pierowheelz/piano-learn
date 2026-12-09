@@ -5,10 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 
 import 'audio_engine.dart';
+import 'note_output.dart';
 
 /// A small synthesised piano for previewing songs. Each pitch is rendered
 /// once (in a background isolate) to a sample, then played through SoLoud.
-class PianoSynth {
+class PianoSynth implements NoteOutput {
   final Map<int, AudioSource> _sources = {};
   final Set<int> _requested = {};
   Future<void> _pending = Future.value();
@@ -16,6 +17,7 @@ class PianoSynth {
 
   /// Renders these MIDI notes ahead of time so playback starts cleanly.
   /// Completes once they, and anything still loading from earlier calls, are ready.
+  @override
   Future<void> prepare(Iterable<int> midis) {
     final todo = midis.where(_requested.add).toList();
     if (todo.isNotEmpty) _pending = _pending.then((_) => _load(todo));
@@ -38,7 +40,8 @@ class PianoSynth {
   static Future<List<Uint8List>> _renderAll(List<int> midis) =>
       Isolate.run(() => [for (final m in midis) renderPianoWav(m)]);
 
-  /// Starts a note. Returns a handle for [release], or null if it isn't ready.
+  /// Starts a note. Returns a handle for [noteOff], or null if it isn't ready.
+  @override
   SoundHandle? noteOn(int midi, {double velocity = 1}) {
     final source = _sources[midi];
     if (source == null) {
@@ -47,6 +50,12 @@ class PianoSynth {
     }
     return SoLoud.instance.play(source, volume: volume * velocity);
   }
+
+  @override
+  void noteOff(Object voice) => release(voice as SoundHandle);
+
+  @override
+  void allOff() {} // the session releases every voice it started
 
   /// Lets go of a key: a short fade like a damper coming down.
   void release(SoundHandle handle) {

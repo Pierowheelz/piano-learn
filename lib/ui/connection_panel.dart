@@ -105,7 +105,12 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
               ]),
               const SizedBox(height: 12),
               _currentDevice(theme),
-              if (midi.saved != null) ...[const SizedBox(height: 20), _range(theme)],
+              if (midi.saved != null) ...[
+                const SizedBox(height: 8),
+                _playOnPiano(),
+                const SizedBox(height: 12),
+                _range(theme),
+              ],
               const SizedBox(height: 28),
               _deviceList(theme),
             ],
@@ -155,6 +160,19 @@ class _ConnectionPanelState extends State<ConnectionPanel> {
           ]),
         ]),
       ),
+    );
+  }
+
+  Widget _playOnPiano() {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: const Icon(Icons.speaker_outlined),
+      title: const Text('Play app sounds on the piano'),
+      subtitle: Text(midi.state == LinkState.connected
+          ? 'Listen mode and play along sound on the piano itself, not the tablet'
+          : 'Uses the tablet speaker until the keyboard is connected'),
+      value: midi.playOnPiano,
+      onChanged: midi.setPlayOnPiano,
     );
   }
 

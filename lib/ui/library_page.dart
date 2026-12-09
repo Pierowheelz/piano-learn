@@ -116,7 +116,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   void _open(SongEntry song) {
     library.markPlayed(song);
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayPage(services: widget.services, song: song)));
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayPage(services: widget.services, source: PlaySource.song(widget.services, song))));
   }
 
   Future<void> _edit(SongEntry song) async {

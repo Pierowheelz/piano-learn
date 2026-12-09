@@ -55,6 +55,7 @@ class MidiConnection extends ChangeNotifier {
   MidiConnection(this.keyboard, this._prefs);
 
   static const _prefsKey = 'savedDevice';
+  static const _playOnPianoKey = 'playOnPiano';
 
   final KeyboardState keyboard;
   final SharedPreferences _prefs;
@@ -159,6 +160,53 @@ class MidiConnection extends ChangeNotifier {
     }
   }
 
+  /// Send the app's own notes (Listen, play along) to the piano instead of
+  /// the tablet's synth. Remembered; off by default.
+  bool get playOnPiano => _prefs.getBool(_playOnPianoKey) ?? false;
+
+  Future<void> setPlayOnPiano(bool on) async {
+    await _prefs.setBool(_playOnPianoKey, on);
+    notifyListeners();
+  }
+
+  // --- Output ---------------------------------------------------------------
+
+  static const _outChannel = 0; // MIDI channel 1
+
+  /// Notes we sent recently (note -> ms), so an echo from the piano isn't
+  /// mistaken for a key press.
+  final Map<int, int> _sentAt = {};
+  final Set<int> _echoed = {}; // echoed note-ons dropped; drop their note-offs too
+  final Stopwatch _clock = Stopwatch()..start();
+  static const _echoWindowMs = 100;
+
+  /// Plays (velocity 1..127) or releases (velocity 0) a note on the connected
+  /// keyboard. Fire and forget: failures are logged, never thrown.
+  void sendNote(int note, int velocity) {
+    if (velocity > 0) _sentAt[note] = _clock.elapsedMilliseconds;
+    _send(velocity > 0
+        ? NoteOnMessage(channel: _outChannel, note: note, velocity: velocity)
+        : NoteOffMessage(channel: _outChannel, note: note));
+  }
+
+  /// All Notes Off (CC123): a safety net when stopping.
+  void sendAllNotesOff() => _send(CCMessage(channel: _outChannel, controller: 123, value: 0));
+
+  void _send(MidiMessage message) {
+    final d = active;
+    if (d == null || !d.connected) return;
+    try {
+      _midi.sendData(message.generateData(), deviceId: d.id);
+    } catch (e) {
+      debugPrint('MIDI send failed: $e');
+    }
+  }
+
+  bool _isEcho(int note) {
+    final at = _sentAt.remove(note);
+    return at != null && _clock.elapsedMilliseconds - at < _echoWindowMs;
+  }
+
   Future<void> setRange(int low, int high) async {
     final s = saved;
     if (s == null) return;
@@ -193,6 +241,7 @@ class MidiConnection extends ChangeNotifier {
   void _setActive(MidiDevice? device) {
     active = device;
     keyboard.reset();
+    _echoed.clear();
     notifyListeners();
   }
 
@@ -254,10 +303,14 @@ class MidiConnection extends ChangeNotifier {
 
   void _onMessage(MidiDataReceivedEvent e) {
     switch (e.message) {
-      case NoteOnMessage(:final note, :final velocity):
+      case NoteOnMessage(:final note, :final velocity) when velocity > 0:
+        if (_isEcho(note)) {
+          _echoed.add(note); // the piano repeating a note we sent, not a press
+          return;
+        }
         keyboard.noteOn(note, velocity);
-      case NoteOffMessage(:final note):
-        keyboard.noteOff(note);
+      case NoteOnMessage(:final note) || NoteOffMessage(:final note): // velocity-0 note-on = off
+        if (!_echoed.remove(note)) keyboard.noteOff(note);
       case CCMessage(controller: 64, :final value):
         keyboard.pedal(value >= 64);
       default:
