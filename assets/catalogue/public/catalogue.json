@@ -5,7 +5,8 @@
   "category": "Classical",
   "source": "PDMX QmSkKQMSEfTSmGsKKnEPUnudrFj5fbqyqGVckkjbGxzh3q",
   "license": "cc-zero",
-  "arrangement": "Minuet in G major (BWV Anh.114)"
+  "arrangement": "Minuet in G major (BWV Anh.114)",
+  "difficulty": 3
  },
  "prelude_in_c.mxl": {
   "title": "Prelude in C (BWV 846)",
@@ -13,7 +14,8 @@
   "category": "Classical",
   "source": "PDMX QmbHzrXuDGNG3HyzLpeBNeZ9wAj4bTDGWsZ5xz56abM8D8",
   "license": "publicdomain",
-  "arrangement": "Prelude I in C major BWV 846 - Well Tempered Clavier [First "
+  "arrangement": "Prelude I in C major BWV 846 - Well Tempered Clavier [First ",
+  "difficulty": 3
  },
  "canon_in_d.mxl": {
   "title": "Canon in D",
@@ -21,7 +23,8 @@
   "category": "Classical",
   "source": "PDMX QmWjbVXhMRhcyo9d3Gknc8rTNB543TgNwAC4teG3iMNKKW",
   "license": "publicdomain",
-  "arrangement": "Canon in D (easy)"
+  "arrangement": "Canon in D (easy)",
+  "difficulty": 3
  },
  "gymnopedie_1.mxl": {
   "title": "Gymnopédie No. 1",
@@ -29,7 +32,8 @@
   "category": "Classical",
   "source": "PDMX QmYcr8xpz7YFAc8mhryoY35CW2WpMCLCGhq3YrmTG4t7X6",
   "license": "cc-zero",
-  "arrangement": "Gymnopédie No. 1 by Satie transposed to C arranged for lever"
+  "arrangement": "Gymnopédie No. 1 by Satie transposed to C arranged for lever",
+  "difficulty": 4
  },
  "moonlight_sonata.mxl": {
   "title": "Moonlight Sonata (1st mvt)",
@@ -37,7 +41,8 @@
   "category": "Classical",
   "source": "PDMX QmeuK3Unr7ybzDCvVVbU4Eu878nUjDhRJpZMyzzMY5EQyr",
   "license": "cc-zero",
-  "arrangement": "Moonlight Sonata 1st movement"
+  "arrangement": "Moonlight Sonata 1st movement",
+  "difficulty": 4
  },
  "turkish_march.mxl": {
   "title": "Rondo alla Turca",
@@ -45,7 +50,8 @@
   "category": "Classical",
   "source": "PDMX QmRc72qvsdoJZcp9zVjKXy7qskvXtMCpxjhp59DreLwzv4",
   "license": "cc-zero",
-  "arrangement": "Turkish March"
+  "arrangement": "Turkish March",
+  "difficulty": 4
  },
  "the_entertainer.mxl": {
   "title": "The Entertainer",
@@ -53,7 +59,8 @@
   "category": "Classical",
   "source": "PDMX QmUrYwFqwicfpN8W6MriQNvqwapJNT5hN8PxLTWXdXerSQ",
   "license": "cc-zero",
-  "arrangement": "The Entertainer 2020"
+  "arrangement": "The Entertainer 2020",
+  "difficulty": 4
  },
  "maple_leaf_rag.mxl": {
   "title": "Maple Leaf Rag",
@@ -61,7 +68,8 @@
   "category": "Classical",
   "source": "PDMX QmQivFenf7PzC4UiXgYbzx3G11yvQaCXWeuwvTDMMpr6Nk",
   "license": "publicdomain",
-  "arrangement": "Maple Leaf Rag (Scott Joplin)"
+  "arrangement": "Maple Leaf Rag (Scott Joplin)",
+  "difficulty": 5
  },
  "brahms_lullaby.mxl": {
   "title": "Brahms' Lullaby",
@@ -69,7 +77,8 @@
   "category": "Classical",
   "source": "PDMX QmWdv6KowAARbx5s5JVye1exxw2ZH3Cy49r55T7Ao5ahRm",
   "license": "publicdomain",
-  "arrangement": "Wiegenlied Op. 49 No. 4 [Lullaby] (Guten Abend gut Nacht) - "
+  "arrangement": "Wiegenlied Op. 49 No. 4 [Lullaby] (Guten Abend gut Nacht) - ",
+  "difficulty": 4
  },
  "clair_de_lune.mxl": {
   "title": "Clair de Lune",
@@ -77,7 +86,8 @@
   "category": "Classical",
   "source": "PDMX QmNyaupjnP2L7AgSvjuq5TmDoDhqCJiKhGd8rT9CefbkMY",
   "license": "cc-zero",
-  "arrangement": "Clair de Lune (easy)"
+  "arrangement": "Clair de Lune (easy)",
+  "difficulty": 3
  },
  "nocturne_op9_2.mxl": {
   "title": "Nocturne Op. 9 No. 2",
@@ -85,7 +95,8 @@
   "category": "Classical",
   "source": "PDMX QmNN6zfcoxEFByxwrsrpuVGMBeRZqfMzDq7p3SRKRjcwC7",
   "license": "cc-zero",
-  "arrangement": "Nocturne Op 9 No 2 (Easy Piano Version)"
+  "arrangement": "Nocturne Op 9 No 2 (Easy Piano Version)",
+  "difficulty": 3
  },
  "prelude_e_minor.mxl": {
   "title": "Prelude in E minor Op. 28 No. 4",
@@ -93,7 +104,8 @@
   "category": "Classical",
   "source": "PDMX QmanzCS7875c3wuXfewZKx3qARMdn6GvcwJfQ15QGmxQ6n",
   "license": "cc-zero",
-  "arrangement": "Frédéric Chopin: Prelude in E minor Op.28 No.4"
+  "arrangement": "Frédéric Chopin: Prelude in E minor Op.28 No.4",
+  "difficulty": 4
  },
  "waltz_a_minor.mxl": {
   "title": "Waltz in A minor",
@@ -101,7 +113,8 @@
   "category": "Classical",
   "source": "PDMX QmZpiR4dVBt5Wo6p6r3XWL8pSmzZ6bAUF9xfwDJfNHqBur",
   "license": "cc-zero",
-  "arrangement": "Chopin - Waltz in A Minor (Piano Solo)"
+  "arrangement": "Chopin - Waltz in A Minor (Piano Solo)",
+  "difficulty": 3
  },
  "traumerei.mxl": {
   "title": "Träumerei",
@@ -109,7 +122,8 @@
   "category": "Classical",
   "source": "PDMX QmRtsEZDmeDTM57muWxMPNxfN5b7j8gX9PcEEe2JAUFTCE",
   "license": "publicdomain",
-  "arrangement": "Dreaming - Träumerei"
+  "arrangement": "Dreaming - Träumerei",
+  "difficulty": 4
  },
  "swan_lake.mxl": {
   "title": "Swan Lake Theme",
@@ -117,7 +131,8 @@
   "category": "Classical",
   "source": "PDMX QmPgMNcBd5ozzUrUffL8ocPSzTA68EPU2UNqG38zbsfY4L",
   "license": "cc-zero",
-  "arrangement": "Swan Lake Theme - Tchaikovsky"
+  "arrangement": "Swan Lake Theme - Tchaikovsky",
+  "difficulty": 3
  },
  "mountain_king.mxl": {
   "title": "In the Hall of the Mountain King",
@@ -125,7 +140,8 @@
   "category": "Classical",
   "source": "PDMX QmXXdTmXQW5jKbHEHgHuZFuW57wNrtApiba8WidW76APCp",
   "license": "cc-zero",
-  "arrangement": "In the Hall of the Mountain King"
+  "arrangement": "In the Hall of the Mountain King",
+  "difficulty": 5
  },
  "air_on_g.mxl": {
   "title": "Air on the G String",
@@ -133,7 +149,8 @@
   "category": "Classical",
   "source": "PDMX QmUbJapL68s2U5ZSXvvRuVp23ULArSyoNTaEnYRaTM2gUR",
   "license": "cc-zero",
-  "arrangement": "Air on G String"
+  "arrangement": "Air on G String",
+  "difficulty": 4
  },
  "jesu_joy.mxl": {
   "title": "Jesu, Joy of Man's Desiring",
@@ -141,7 +158,8 @@
   "category": "Classical",
   "source": "PDMX QmTStqcNWoVNn8R2HhuUiaodhwqfoaiH6otkY4uU68bCPP",
   "license": "publicdomain",
-  "arrangement": "Jesu Joy of Man?s Desiring"
+  "arrangement": "Jesu Joy of Man?s Desiring",
+  "difficulty": 5
  },
  "spring_vivaldi.mxl": {
   "title": "Spring (Four Seasons)",
@@ -149,7 +167,8 @@
   "category": "Classical",
   "source": "PDMX Qmcy9qtMnJQ8BaWKEnd5Ao7cr9W8a1u9LC49WNbNGg9ShD",
   "license": "cc-zero",
-  "arrangement": "Spring Vivaldi"
+  "arrangement": "Spring Vivaldi",
+  "difficulty": 4
  },
  "sonata_k545.mxl": {
   "title": "Sonata in C K. 545 (1st mvt)",
@@ -157,7 +176,8 @@
   "category": "Classical",
   "source": "PDMX QmXaLndsVZvGL5n1saWern2cbW1Ze1kEKpeUofRBBmhT1D",
   "license": "cc-zero",
-  "arrangement": "Mozart - Piano Sonata No. 16 - Allegro"
+  "arrangement": "Mozart - Piano Sonata No. 16 - Allegro",
+  "difficulty": 5
  },
  "happy_farmer.mxl": {
   "title": "The Happy Farmer",
@@ -165,7 +185,8 @@
   "category": "Classical",
   "source": "PDMX QmUjLViyrL4YTakw284DWbAKEBJKtWED9F8aQJYfpGm4hW",
   "license": "publicdomain",
-  "arrangement": "The happy farmer"
+  "arrangement": "The happy farmer",
+  "difficulty": 4
  },
  "liebestraum.mxl": {
   "title": "Liebestraum No. 3",
@@ -173,7 +194,8 @@
   "category": "Classical",
   "source": "PDMX QmVFpkfPqz3ancqVTn1bx4gUrtDxCmv55UiFAUMktENLWF",
   "license": "cc-zero",
-  "arrangement": "Franz Liszt - Nocturne n3 Rêve d'Amour"
+  "arrangement": "Franz Liszt - Nocturne n3 Rêve d'Amour",
+  "difficulty": 3
  },
  "new_world_largo.mxl": {
   "title": "Largo (New World Symphony)",
@@ -181,7 +203,8 @@
   "category": "Classical",
   "source": "PDMX QmafghaK3xrRLsWe8gsuAiAKWutJr9bGtTZTVqSgGwWADw",
   "license": "publicdomain",
-  "arrangement": "Largo from the New World Symphony"
+  "arrangement": "Largo from the New World Symphony",
+  "difficulty": 2
  },
  "blue_danube.mxl": {
   "title": "The Blue Danube",
@@ -189,7 +212,8 @@
   "category": "Classical",
   "source": "PDMX QmUwUf26anbUDsiuAisJMJapX3KPaUyfLSER91isDcpuwx",
   "license": "cc-zero",
-  "arrangement": "An Der Schönen Blauen Donau (On The Beautiful Blue Danube)"
+  "arrangement": "An Der Schönen Blauen Donau (On The Beautiful Blue Danube)",
+  "difficulty": 3
  },
  "can_can.mxl": {
   "title": "Can-Can",
@@ -197,7 +221,8 @@
   "category": "Classical",
   "source": "PDMX QmXimg3N725CEV233qDrFP8FDeri6NSd73rG94WN7T9jBG",
   "license": "cc-zero",
-  "arrangement": "Cancan - Offenbach"
+  "arrangement": "Cancan - Offenbach",
+  "difficulty": 5
  },
  "william_tell.mxl": {
   "title": "William Tell Overture (Finale)",
@@ -205,7 +230,8 @@
   "category": "Classical",
   "source": "PDMX QmZumwDkqLuntGZSVsXLf5ohjfC9VVZk7ZKVB6uGHdwV37",
   "license": "cc-zero",
-  "arrangement": "William Tell Theme - beginner piano"
+  "arrangement": "William Tell Theme - beginner piano",
+  "difficulty": 2
  },
  "wedding_march.mxl": {
   "title": "Wedding March",
@@ -213,7 +239,8 @@
   "category": "Classical",
   "source": "PDMX Qma77qqWqEbxmUmx6qkwevfLLo56u5T1ZGUqZqjrfkiHCF",
   "license": "cc-zero",
-  "arrangement": "Wedding March (Mendelssohn) - Piano"
+  "arrangement": "Wedding March (Mendelssohn) - Piano",
+  "difficulty": 5
  },
  "pomp_circumstance.mxl": {
   "title": "Pomp and Circumstance No. 1",
@@ -221,7 +248,8 @@
   "category": "Classical",
   "source": "PDMX Qmd2zwg73vJnNrTXsNfrSim8yYPaiK9ZmbKF36DuNTYeXb",
   "license": "cc-zero",
-  "arrangement": "Pomp and Circumstance"
+  "arrangement": "Pomp and Circumstance",
+  "difficulty": 3
  },
  "greensleeves.mxl": {
   "title": "Greensleeves",
@@ -229,7 +257,8 @@
   "category": "Folk",
   "source": "PDMX QmQNqsspDfCChXVoAFUo13GUEcSrZcVQVt1JcW4x1B16Qe",
   "license": "cc-zero",
-  "arrangement": "Greensleeves Piano Debutant with fingering"
+  "arrangement": "Greensleeves Piano Debutant with fingering",
+  "difficulty": 2
  },
  "scarborough_fair.mxl": {
   "title": "Scarborough Fair",
@@ -237,7 +266,8 @@
   "category": "Folk",
   "source": "PDMX QmczrVBCXLWp4njUygUtPaMz8gtCZetE9UyUD8NXdcTPnt",
   "license": "cc-zero",
-  "arrangement": "Scarborough fair piano solo"
+  "arrangement": "Scarborough fair piano solo",
+  "difficulty": 3
  },
  "danny_boy.mxl": {
   "title": "Danny Boy (Londonderry Air)",
@@ -245,7 +275,8 @@
   "category": "Folk",
   "source": "PDMX QmPEb1HrBCEgRMjkS8TwYXXz1zNv4RuGUVMb2eTyxiym8S",
   "license": "cc-zero",
-  "arrangement": "Londonderry Air (O' Danny Boy) Piano solo"
+  "arrangement": "Londonderry Air (O' Danny Boy) Piano solo",
+  "difficulty": 4
  },
  "auld_lang_syne.mxl": {
   "title": "Auld Lang Syne",
@@ -253,7 +284,8 @@
   "category": "Folk",
   "source": "PDMX QmbVdgkLoTrsnb4M7QRrAowzcgiHsdAGFK6NhqYiWVcQvQ",
   "license": "cc-zero",
-  "arrangement": "Auld Lang Syne"
+  "arrangement": "Auld Lang Syne",
+  "difficulty": 3
  },
  "waltzing_matilda.mxl": {
   "title": "Waltzing Matilda",
@@ -261,7 +293,8 @@
   "category": "Folk",
   "source": "PDMX QmcgB3DYZQbaR69BEWWBMmhjHsjv8sYP5XwRbfCDWAaYS8",
   "license": "cc-zero",
-  "arrangement": "Waltzing Matilda"
+  "arrangement": "Waltzing Matilda",
+  "difficulty": 2
  },
  "saints.mxl": {
   "title": "When the Saints Go Marching In",
@@ -269,7 +302,8 @@
   "category": "Folk",
   "source": "PDMX QmRZfLDycQLh5u4FLK1XGxwtB1jex222YJbaRJw9YD4yuk",
   "license": "cc-zero",
-  "arrangement": "Oh when the Saints"
+  "arrangement": "Oh when the Saints",
+  "difficulty": 2
  },
  "swing_low.mxl": {
   "title": "Swing Low, Sweet Chariot",
@@ -277,7 +311,8 @@
   "category": "Folk",
   "source": "PDMX QmbZaNDzKXjgR2Q5dZ7LnwKMZPcSqAQcoefjjLU9sTYS7M",
   "license": "cc-zero",
-  "arrangement": "Swing Low Sweet Chariot"
+  "arrangement": "Swing Low Sweet Chariot",
+  "difficulty": 2
  },
  "oh_susanna.mxl": {
   "title": "Oh! Susanna",
@@ -285,7 +320,8 @@
   "category": "Folk",
   "source": "PDMX QmWY8qwejrP1LFbKn5yFXZAyCX3abvncsjQJxLCcaeekTt",
   "license": "cc-zero",
-  "arrangement": "Oh! Susanna"
+  "arrangement": "Oh! Susanna",
+  "difficulty": 2
  },
  "home_on_the_range.mxl": {
   "title": "Home on the Range",
@@ -293,7 +329,8 @@
   "category": "Folk",
   "source": "PDMX QmVv1x1xhfTcd8EP8LLxZzNgY7qvLNH9BzDwQEvordcrfP",
   "license": "cc-zero",
-  "arrangement": "Home on the Range (Secondary Dominants)"
+  "arrangement": "Home on the Range (Secondary Dominants)",
+  "difficulty": 3
  },
  "mary_lamb.mxl": {
   "title": "Mary Had a Little Lamb",
@@ -301,7 +338,8 @@
   "category": "Kids",
   "source": "PDMX QmfGfvtLX77QKc4sckfs8KMw3MG3vxsM9RNbB6kiCwQuSk",
   "license": "cc-zero",
-  "arrangement": "Demonstration: Mary Had A Little Lamb (Borrowed Chords)"
+  "arrangement": "Demonstration: Mary Had A Little Lamb (Borrowed Chords)",
+  "difficulty": 4
  },
  "row_your_boat.mxl": {
   "title": "Row, Row, Row Your Boat",
@@ -309,7 +347,8 @@
   "category": "Kids",
   "source": "PDMX QmWhyQKnEU8xgcB4Tpaa12xZ5AiFmL4xeyoCtwt876ciiX",
   "license": "publicdomain",
-  "arrangement": "Row Row Row Your Boat"
+  "arrangement": "Row Row Row Your Boat",
+  "difficulty": 1
  },
  "frere_jacques.mxl": {
   "title": "Frère Jacques",
@@ -317,7 +356,8 @@
   "category": "Kids",
   "source": "PDMX QmTiYvbwr256cWZbCC1q2kPsEBbHPHVrarroF78dYoC1co",
   "license": "publicdomain",
-  "arrangement": "Frère Jacques"
+  "arrangement": "Frère Jacques",
+  "difficulty": 1
  },
  "london_bridge.mxl": {
   "title": "London Bridge",
@@ -325,7 +365,8 @@
   "category": "Kids",
   "source": "PDMX QmbCWYE6TwH61VzF24QhKB9EdPHLaqj3o1hCmdwP42D2rR",
   "license": "publicdomain",
-  "arrangement": "London Bridge."
+  "arrangement": "London Bridge.",
+  "difficulty": 2
  },
  "old_macdonald.mxl": {
   "title": "Old MacDonald Had a Farm",
@@ -333,7 +374,8 @@
   "category": "Kids",
   "source": "PDMX QmQro7ejWxJFn9acZS4sKUASWXi1KEcufbphXWFXRHLu8H",
   "license": "cc-zero",
-  "arrangement": "Old Mac Donald had a farm"
+  "arrangement": "Old Mac Donald had a farm",
+  "difficulty": 3
  },
  "yankee_doodle.mxl": {
   "title": "Yankee Doodle",
@@ -341,7 +383,8 @@
   "category": "Kids",
   "source": "PDMX QmTa7YTepiTQEhLAhtQAVJjTCEVxC2rQVQ9Sd33k8NZK1p",
   "license": "cc-zero",
-  "arrangement": "Yankee Doodle"
+  "arrangement": "Yankee Doodle",
+  "difficulty": 1
  },
  "happy_birthday.mxl": {
   "title": "Happy Birthday",
@@ -349,7 +392,8 @@
   "category": "Kids",
   "source": "PDMX QmVkWV8DMxrNwYb94NAczQsrKxCpynQuD9xq8SdxdTPCUE",
   "license": "cc-zero",
-  "arrangement": "HAPPY BIRTHDAY - Piano"
+  "arrangement": "HAPPY BIRTHDAY - Piano",
+  "difficulty": 2
  },
  "jingle_bells.mxl": {
   "title": "Jingle Bells",
@@ -357,7 +401,8 @@
   "category": "Christmas",
   "source": "PDMX QmbZwfRXiu55xZEnvc4VQEF5HRQKAvF4wyckFsm78UpedQ",
   "license": "publicdomain",
-  "arrangement": "Jingle Bells"
+  "arrangement": "Jingle Bells",
+  "difficulty": 3
  },
  "deck_the_halls.mxl": {
   "title": "Deck the Halls",
@@ -365,7 +410,8 @@
   "category": "Christmas",
   "source": "PDMX QmapQgqFGzxWTHF8bDNUAbsMCCZULhFnvJvmEZ9vMRZKpT",
   "license": "cc-zero",
-  "arrangement": "Deck the halls"
+  "arrangement": "Deck the halls",
+  "difficulty": 1
  },
  "we_wish_you.mxl": {
   "title": "We Wish You a Merry Christmas",
@@ -373,7 +419,8 @@
   "category": "Christmas",
   "source": "PDMX QmXxUd5pKeLecnqaq5XNs84E6sik1W8VprSPfgPFzfoei5",
   "license": "publicdomain",
-  "arrangement": "We Wish You a Merry Christmas"
+  "arrangement": "We Wish You a Merry Christmas",
+  "difficulty": 2
  },
  "silent_night.mxl": {
   "title": "Silent Night",
@@ -381,7 +428,8 @@
   "category": "Christmas",
   "source": "PDMX QmQdQXLzxp1FjuXQVhVspTk4pcenwN8PkRDf3tVPJWTG1F",
   "license": "cc-zero",
-  "arrangement": "Douce nuit Sainte nuit. piano facile"
+  "arrangement": "Douce nuit Sainte nuit. piano facile",
+  "difficulty": 2
  },
  "good_king_wenceslas.mxl": {
   "title": "Good King Wenceslas",
@@ -389,7 +437,8 @@
   "category": "Christmas",
   "source": "PDMX QmQYwinFAWVepBRSnLxrtRxn8hGYCpjw7yeDzeArZDrkvB",
   "license": "publicdomain",
-  "arrangement": "Good King Wenceslas"
+  "arrangement": "Good King Wenceslas",
+  "difficulty": 1
  },
  "o_christmas_tree.mxl": {
   "title": "O Christmas Tree",
@@ -397,7 +446,8 @@
   "category": "Christmas",
   "source": "PDMX QmYDY8DhnrW7oiBxe7uyALyuFaLU8uLpGb2Gb9SzSxLgmH",
   "license": "cc-zero",
-  "arrangement": "O Christmas Tree O Christmas Tree"
+  "arrangement": "O Christmas Tree O Christmas Tree",
+  "difficulty": 3
  },
  "jolly_old_st_nick.mxl": {
   "title": "Jolly Old Saint Nicholas",
@@ -405,7 +455,8 @@
   "category": "Christmas",
   "source": "PDMX QmVmeE2S8xykQi3xroUNdD8bjoRx9JUD5x4rgsVi3Rkepf",
   "license": "publicdomain",
-  "arrangement": "Jolly Old St. Nicholas"
+  "arrangement": "Jolly Old St. Nicholas",
+  "difficulty": 3
  },
  "up_on_the_housetop.mxl": {
   "title": "Up on the Housetop",
@@ -413,7 +464,8 @@
   "category": "Christmas",
   "source": "PDMX QmVA2nkUwr6gjPv9aiomt2psHXXcchTRB7xuFfh2eRGJ5q",
   "license": "publicdomain",
-  "arrangement": "Traditional music - Up On The Housetop [Gw]"
+  "arrangement": "Traditional music - Up On The Housetop [Gw]",
+  "difficulty": 1
  },
  "twelve_days.mxl": {
   "title": "The Twelve Days of Christmas",
@@ -421,7 +473,8 @@
   "category": "Christmas",
   "source": "PDMX QmbBRXDnfeoyvhLFSjwxzWPkbV9dgNUwRqxQxCcTS4HGeY",
   "license": "cc-zero",
-  "arrangement": "The Twelve Days of Christmas"
+  "arrangement": "The Twelve Days of Christmas",
+  "difficulty": 2
  },
  "midnight_clear.mxl": {
   "title": "It Came Upon the Midnight Clear",
@@ -429,7 +482,8 @@
   "category": "Christmas",
   "source": "PDMX QmYHiWfn4a9UHoSWY2m4r4LAPHwZ6xNJTywm6hzwN18sdq",
   "license": "publicdomain",
-  "arrangement": "It Came Upon the Midnight Clear - Edmund H. Sears"
+  "arrangement": "It Came Upon the Midnight Clear - Edmund H. Sears",
+  "difficulty": 3
  },
  "coventry_carol.mxl": {
   "title": "Coventry Carol",
@@ -437,7 +491,8 @@
   "category": "Christmas",
   "source": "PDMX QmQYwvSgox8YATYtWQ8w6iwnGrR5jY3dLmm2Jxd6remcEC",
   "license": "cc-zero",
-  "arrangement": "The Coventry Carol"
+  "arrangement": "The Coventry Carol",
+  "difficulty": 2
  },
  "ding_dong_merrily.mxl": {
   "title": "Ding Dong Merrily on High",
@@ -445,7 +500,8 @@
   "category": "Christmas",
   "source": "PDMX QmPhqicKvZHv5F8F455vj8fGsgxDHxqTdfgUnXUbQBWzAf",
   "license": "publicdomain",
-  "arrangement": "Ding Dong! Merrily on High"
+  "arrangement": "Ding Dong! Merrily on High",
+  "difficulty": 2
  },
  "holly_and_ivy.mxl": {
   "title": "The Holly and the Ivy",
@@ -453,7 +509,8 @@
   "category": "Christmas",
   "source": "PDMX QmQHx4kkBGNMXrYoR1Ns7aeBoQsbhS8h4Jt5goyXWqRjbW",
   "license": "cc-zero",
-  "arrangement": "The Holly and the Ivy"
+  "arrangement": "The Holly and the Ivy",
+  "difficulty": 3
  },
  "go_tell_it.mxl": {
   "title": "Go Tell It on the Mountain",
@@ -461,7 +518,8 @@
   "category": "Christmas",
   "source": "PDMX QmRYZhtw8MvsuMjVziW9QXyeWxBBq1fK6bQiTY6oymFcb4",
   "license": "publicdomain",
-  "arrangement": "Go Tell It on the Mountain"
+  "arrangement": "Go Tell It on the Mountain",
+  "difficulty": 3
  },
  "i_saw_three_ships.mxl": {
   "title": "I Saw Three Ships",
@@ -469,7 +527,8 @@
   "category": "Christmas",
   "source": "PDMX Qmb3gznnMduJeN7hzR9sAbqNva61AUuraFE9C3cuwYp2xZ",
   "license": "publicdomain",
-  "arrangement": "I saw three ships"
+  "arrangement": "I saw three ships",
+  "difficulty": 3
  },
  "angels_from_realms.mxl": {
   "title": "Angels from the Realms of Glory",
@@ -477,7 +536,8 @@
   "category": "Christmas",
   "source": "PDMX QmejRnPuYZG4xQb12aKuou7Hr5EjgGxMsxHFp8SFuABZLz",
   "license": "publicdomain",
-  "arrangement": "Angels From the Realms of Glory - James Montgomery"
+  "arrangement": "Angels From the Realms of Glory - James Montgomery",
+  "difficulty": 2
  },
  "good_christian_men.mxl": {
   "title": "Good Christian Men, Rejoice",
@@ -485,7 +545,8 @@
   "category": "Christmas",
   "source": "PDMX QmWwzA2QtTJtuux7qTAVhtxZeZqSWqDsVM29ef5rWmf8wH",
   "license": "publicdomain",
-  "arrangement": "Good Christian Men Rejoice"
+  "arrangement": "Good Christian Men Rejoice",
+  "difficulty": 1
  },
  "bleak_midwinter.mxl": {
   "title": "In the Bleak Midwinter",
@@ -493,7 +554,8 @@
   "category": "Christmas",
   "source": "PDMX QmNxnffEVbUpqTaA78VtHGZmkLTZjvd5p2MQdcG1HGoFGH",
   "license": "publicdomain",
-  "arrangement": "In the Bleak Midwinter(s)"
+  "arrangement": "In the Bleak Midwinter(s)",
+  "difficulty": 2
  },
  "carol_of_the_bells.mxl": {
   "title": "Carol of the Bells",
@@ -501,7 +563,8 @@
   "category": "Christmas",
   "source": "PDMX QmV6hXLKweYqpnJ1p4q6coyYNwAkH8EaniytbLGW16VFae",
   "license": "cc-zero",
-  "arrangement": "Carol of the Bells"
+  "arrangement": "Carol of the Bells",
+  "difficulty": 2
  },
  "sugar_plum.mxl": {
   "title": "Dance of the Sugar Plum Fairy",
@@ -509,7 +572,8 @@
   "category": "Christmas",
   "source": "PDMX Qmcj8gXjgCTnbhZHt99y5ZFianqvgGw1RSJ45TQnL62XVt",
   "license": "publicdomain",
-  "arrangement": "Dance of the Sugar Plum Fairy"
+  "arrangement": "Dance of the Sugar Plum Fairy",
+  "difficulty": 5
  },
  "joy_to_the_world.mxl": {
   "title": "Joy to the World",
@@ -517,7 +581,8 @@
   "category": "Christmas",
   "source": "PDMX QmVHUd6BTGULkMtqLqby7oXHsTfn7zfvnfL6x8sv6mQ4FS",
   "license": "cc-zero",
-  "arrangement": "Joy to the World (Piano solo)"
+  "arrangement": "Joy to the World (Piano solo)",
+  "difficulty": 4
  },
  "hark_the_herald.mxl": {
   "title": "Hark! The Herald Angels Sing",
@@ -525,7 +590,8 @@
   "category": "Christmas",
   "source": "PDMX QmebcjzqC1Wahaj3hRMKoTTXSUY9Luy6JS4GiowEtxaNmk",
   "license": "cc-zero",
-  "arrangement": "HARK! THE HERALD ANGELS SING"
+  "arrangement": "HARK! THE HERALD ANGELS SING",
+  "difficulty": 4
  },
  "o_come_all_ye.mxl": {
   "title": "O Come, All Ye Faithful",
@@ -533,7 +599,8 @@
   "category": "Christmas",
   "source": "PDMX QmZSA3nybQLabhL9TqnKhMkK6pQD9ULyqxc2jM6jMj2j5J",
   "license": "cc-zero",
-  "arrangement": "Adeste Fideles"
+  "arrangement": "Adeste Fideles",
+  "difficulty": 2
  },
  "angels_we_have_heard.mxl": {
   "title": "Angels We Have Heard on High",
@@ -541,7 +608,8 @@
   "category": "Christmas",
   "source": "PDMX QmYNBtZi8amPHmq1ADZtEPsWvL31Qb4sMzyAMSo2mvFbi9",
   "license": "cc-zero",
-  "arrangement": "Angels we have heard on high"
+  "arrangement": "Angels we have heard on high",
+  "difficulty": 2
  },
  "the_first_noel.mxl": {
   "title": "The First Noel",
@@ -549,7 +617,8 @@
   "category": "Christmas",
   "source": "PDMX QmRpJwjk8w2bZhmmi5BY9wreSsyqpCVhHsh1YAgeao9ydN",
   "license": "publicdomain",
-  "arrangement": "The First Noel the Angel Did Say"
+  "arrangement": "The First Noel the Angel Did Say",
+  "difficulty": 2
  },
  "away_in_a_manger.mxl": {
   "title": "Away in a Manger",
@@ -557,7 +626,8 @@
   "category": "Christmas",
   "source": "PDMX QmVgS9cYzFWrEHrvGnKFqmg7rd9mfCpX3LgkP6LtqxWSbR",
   "license": "publicdomain",
-  "arrangement": "Away in a Manger"
+  "arrangement": "Away in a Manger",
+  "difficulty": 3
  },
  "o_little_town.mxl": {
   "title": "O Little Town of Bethlehem",
@@ -565,7 +635,8 @@
   "category": "Christmas",
   "source": "PDMX QmZymMXWL8ZdzMxL22ivGSaQCVPLznYxKCEYzsXHsipg8a",
   "license": "publicdomain",
-  "arrangement": "O little town of Bethlehem (Babcock) - Maltbie D. Babcock"
+  "arrangement": "O little town of Bethlehem (Babcock) - Maltbie D. Babcock",
+  "difficulty": 4
  },
  "o_holy_night.mxl": {
   "title": "O Holy Night",
@@ -573,7 +644,8 @@
   "category": "Christmas",
   "source": "PDMX QmZ31v5ggoN6i7BuE9UwK7aiovN1bxAWaePNCfBLnqher8",
   "license": "cc-zero",
-  "arrangement": "O Holy Night - Piano Solo"
+  "arrangement": "O Holy Night - Piano Solo",
+  "difficulty": 4
  },
  "we_three_kings.mxl": {
   "title": "We Three Kings",
@@ -581,7 +653,8 @@
   "category": "Christmas",
   "source": "PDMX QmcWxcvn8uLDzK7fMLGXSXn12Ubf84YfWYA2F8z9bSPSg6",
   "license": "publicdomain",
-  "arrangement": "We three kings of Orient are - John H. Hopkins"
+  "arrangement": "We three kings of Orient are - John H. Hopkins",
+  "difficulty": 2
  },
  "what_child.mxl": {
   "title": "What Child Is This?",
@@ -589,7 +662,8 @@
   "category": "Christmas",
   "source": "PDMX QmS196STHbyB81Vv1N3GVNJ5eVr7CW6RmFAS5HsEStjwWG",
   "license": "publicdomain",
-  "arrangement": "What child is this who laid to rest (Babcock) - Maltbie D. B"
+  "arrangement": "What child is this who laid to rest (Babcock) - Maltbie D. B",
+  "difficulty": 4
  },
  "god_rest_ye.mxl": {
   "title": "God Rest Ye Merry, Gentlemen",
@@ -597,7 +671,8 @@
   "category": "Christmas",
   "source": "PDMX QmVUz4W1ofyonZTGGYKedzo71ohQbkwMQkmzuvmikLeWLw",
   "license": "publicdomain",
-  "arrangement": "God Rest You Merry Gentlemen"
+  "arrangement": "God Rest You Merry Gentlemen",
+  "difficulty": 2
  },
  "o_come_emmanuel.mxl": {
   "title": "O Come, O Come, Emmanuel",
@@ -605,7 +680,8 @@
   "category": "Christmas",
   "source": "PDMX QmSkevbtChMFNp9bP9HMgr3X2hVoZo5MGnSwa5VtWfaSrY",
   "license": "publicdomain",
-  "arrangement": "O Come O Come Emmanuel"
+  "arrangement": "O Come O Come Emmanuel",
+  "difficulty": 3
  },
  "royal_davids_city.mxl": {
   "title": "Once in Royal David's City",
@@ -613,7 +689,8 @@
   "category": "Christmas",
   "source": "PDMX Qmes7oP4479iY7i2jWKq5ctvA9XKNgREeSNyGGjvCA9Qr4",
   "license": "publicdomain",
-  "arrangement": "Once in Royal David's City - Cecil Frances Alexander"
+  "arrangement": "Once in Royal David's City - Cecil Frances Alexander",
+  "difficulty": 3
  },
  "amazing_grace.mxl": {
   "title": "Amazing Grace",
@@ -621,7 +698,8 @@
   "category": "Hymns",
   "source": "PDMX QmcAYpPLdEUiDiE5wXWTbYR3E2A7cdbWya8APYgfz8SGxr",
   "license": "cc-zero",
-  "arrangement": "Amazing Grace (easy piano)"
+  "arrangement": "Amazing Grace (easy piano)",
+  "difficulty": 2
  },
  "and_can_it_be.mxl": {
   "title": "And Can It Be",
@@ -629,7 +707,8 @@
   "category": "Hymns",
   "source": "PDMX QmYf993Kne8yVadzQuEsXmk2D2JFKvq2bbqWqWxMAASoyb",
   "license": "publicdomain",
-  "arrangement": "And Can It Be? (Hymn)"
+  "arrangement": "And Can It Be? (Hymn)",
+  "difficulty": 3
  },
  "be_thou_my_vision.mxl": {
   "title": "Be Thou My Vision",
@@ -637,7 +716,8 @@
   "category": "Hymns",
   "source": "PDMX QmZw2rA4hJGJbw1jAPBqmnyM9i3Fmecb3FNC4RJ9DEXoWD",
   "license": "cc-zero",
-  "arrangement": "Be Thou My Vision Piano Instrumental"
+  "arrangement": "Be Thou My Vision Piano Instrumental",
+  "difficulty": 3
  },
  "blessed_assurance.mxl": {
   "title": "Blessed Assurance",
@@ -645,7 +725,8 @@
   "category": "Hymns",
   "source": "PDMX QmQPoozMq7zfh6vR9aJYwMDxa6CAgLnb19bCC8BrrzcXDf",
   "license": "publicdomain",
-  "arrangement": "Blessed Assurance (This is my story): SATB"
+  "arrangement": "Blessed Assurance (This is my story): SATB",
+  "difficulty": 3
  },
  "come_thou_fount.mxl": {
   "title": "Come, Thou Fount of Every Blessing",
@@ -653,7 +734,8 @@
   "category": "Hymns",
   "source": "PDMX QmZPTixGZBYzQL3tR47884doHRpdpAt4C9PwZRPijL6sRv",
   "license": "cc-zero",
-  "arrangement": "Come Thou Fount (of Every Blessing)"
+  "arrangement": "Come Thou Fount (of Every Blessing)",
+  "difficulty": 3
  },
  "come_long_expected.mxl": {
   "title": "Come, Thou Long-Expected Jesus",
@@ -661,7 +743,8 @@
   "category": "Hymns",
   "source": "PDMX QmPVkCjbtKAtfg4p44C8C3hCHDWUrp2aFaqtc9YUsGsMnd",
   "license": "publicdomain",
-  "arrangement": "Come Thou long expected Jesus - Charles Wesley"
+  "arrangement": "Come Thou long expected Jesus - Charles Wesley",
+  "difficulty": 2
  },
  "guide_me.mxl": {
   "title": "Guide Me, O Thou Great Jehovah",
@@ -669,7 +752,8 @@
   "category": "Hymns",
   "source": "PDMX QmahUyC2DzF6D8eQiFpGNKsysDn1tDuXGJE9BD98apWRp8",
   "license": "publicdomain",
-  "arrangement": "John Hughes - Cwm Rhondda"
+  "arrangement": "John Hughes - Cwm Rhondda",
+  "difficulty": 2
  },
  "i_cannot_tell.mxl": {
   "title": "I Cannot Tell",
@@ -677,7 +761,8 @@
   "category": "Hymns",
   "source": "PDMX Qmbbh7fYdg9E1nsQvCgj9Egv2aygYGEtfL7QSv6BL8VHwG",
   "license": "publicdomain",
-  "arrangement": "I cannot tell how wonderful - Arthur Wilton"
+  "arrangement": "I cannot tell how wonderful - Arthur Wilton",
+  "difficulty": 3
  },
  "jesus_paid_it_all.mxl": {
   "title": "Jesus Paid It All",
@@ -685,7 +770,8 @@
   "category": "Hymns",
   "source": "PDMX QmZimUETbLBnM6PXZQ5tQXo4u3DnkxzU7hQTyDKjBNb8An",
   "license": "publicdomain",
-  "arrangement": "Jesus Paid It All - Elvina M. Hall"
+  "arrangement": "Jesus Paid It All - Elvina M. Hall",
+  "difficulty": 3
  },
  "solid_rock.mxl": {
   "title": "My Hope Is Built (The Solid Rock)",
@@ -693,7 +779,8 @@
   "category": "Hymns",
   "source": "PDMX QmcBPb9SQcgJLnSikyGTJXtAaM8f7JCLso7LALVH1ogiFe",
   "license": "publicdomain",
-  "arrangement": "My Hope is Built on Nothing Less - Edward Mote"
+  "arrangement": "My Hope is Built on Nothing Less - Edward Mote",
+  "difficulty": 3
  },
  "nothing_but_the_blood.mxl": {
   "title": "Nothing but the Blood",
@@ -701,7 +788,8 @@
   "category": "Hymns",
   "source": "PDMX QmSUYJzmhovQkP8eK86QF8yi9pkN7k4jw371jrQexaNv93",
   "license": "publicdomain",
-  "arrangement": "Nothing but the blood of Jesus - Robert Lowry"
+  "arrangement": "Nothing but the blood of Jesus - Robert Lowry",
+  "difficulty": 2
  },
  "thousand_tongues.mxl": {
   "title": "O for a Thousand Tongues to Sing",
@@ -709,7 +797,8 @@
   "category": "Hymns",
   "source": "PDMX QmYgGoBrnBT217bEzyosq5rPwCSUhnvVYXK83H7iG3dFez",
   "license": "publicdomain",
-  "arrangement": "O For a Thousand Tongues"
+  "arrangement": "O For a Thousand Tongues",
+  "difficulty": 3
  },
  "onward_christian.mxl": {
   "title": "Onward, Christian Soldiers",
@@ -717,7 +806,8 @@
   "category": "Hymns",
   "source": "PDMX Qmf6uVGUB1zwpKyiWpVStW7EyVPxEAQrog3gn58TVVoyzv",
   "license": "publicdomain",
-  "arrangement": "Onward Christian soldiers (Hall) - J. Lincoln Hall"
+  "arrangement": "Onward Christian soldiers (Hall) - J. Lincoln Hall",
+  "difficulty": 4
  },
  "rock_of_ages.mxl": {
   "title": "Rock of Ages",
@@ -725,7 +815,8 @@
   "category": "Hymns",
   "source": "PDMX QmW8wywozM6GmjiBePAtWdyzPkA1bnX5sMg22TavXxs54q",
   "license": "cc-zero",
-  "arrangement": "Rock of ages cleft for me"
+  "arrangement": "Rock of ages cleft for me",
+  "difficulty": 3
  },
  "take_my_life.mxl": {
   "title": "Take My Life and Let It Be",
@@ -733,7 +824,8 @@
   "category": "Hymns",
   "source": "PDMX QmYLaLo18HWA2W5uUzA2KthPjtXmKnqZHgxE86SmmdsbYp",
   "license": "publicdomain",
-  "arrangement": "Take my life and let it be - Jay H. Downs"
+  "arrangement": "Take my life and let it be - Jay H. Downs",
+  "difficulty": 3
  },
  "to_god_be_the_glory.mxl": {
   "title": "To God Be the Glory",
@@ -741,7 +833,8 @@
   "category": "Hymns",
   "source": "PDMX QmTq65Nk9WL4B3b5dvUWB7AicFBpbirkc8v5cbFcTz6mo4",
   "license": "publicdomain",
-  "arrangement": "TO GOD BE THE GLORY (Doane) - W. Howard Doane"
+  "arrangement": "TO GOD BE THE GLORY (Doane) - W. Howard Doane",
+  "difficulty": 3
  },
  "trust_and_obey.mxl": {
   "title": "Trust and Obey",
@@ -749,7 +842,8 @@
   "category": "Hymns",
   "source": "PDMX Qme4uboSh82DD1nqyiZ3jnRW8SeGiwYEAH11xsDKHV9W8Z",
   "license": "publicdomain",
-  "arrangement": "Trust and Obey - John H. Sammis"
+  "arrangement": "Trust and Obey - John H. Sammis",
+  "difficulty": 2
  },
  "what_a_friend.mxl": {
   "title": "What a Friend We Have in Jesus",
@@ -757,7 +851,8 @@
   "category": "Hymns",
   "source": "PDMX QmTv1rubBExFDfXdGdrt99tPLRofBDLoPCi8Mhd5Evbft6",
   "license": "cc-zero",
-  "arrangement": "What a friend we have in Jesus"
+  "arrangement": "What a friend we have in Jesus",
+  "difficulty": 3
  },
  "how_great_thou_art.mxl": {
   "title": "How Great Thou Art",
@@ -765,7 +860,8 @@
   "category": "Hymns",
   "source": "PDMX QmTHVhMGxTbMdmcnvPf7cZVrixf9Yrg1pVTGnC7X7cZha9",
   "license": "cc-zero",
-  "arrangement": "How Great Thou Art F"
+  "arrangement": "How Great Thou Art F",
+  "difficulty": 3
  },
  "at_the_name.mxl": {
   "title": "At the Name of Jesus",
@@ -773,27 +869,31 @@
   "category": "Hymns",
   "source": "PDMX QmPrWHQYec2oLFrZuFtNY4nKtCKD6e7sLW7HjNxEscSjBP",
   "license": "publicdomain",
-  "arrangement": "At the Name of Jesus Every knee shall bow - H. A. Prothero"
+  "arrangement": "At the Name of Jesus Every knee shall bow - H. A. Prothero",
+  "difficulty": 3
  },
  "twinkle.musicxml": {
   "title": "Twinkle, Twinkle, Little Star",
   "composer": "Traditional",
   "category": "Kids",
   "id": "sample:twinkle.musicxml",
-  "source": "piano_learn"
+  "source": "piano_learn",
+  "difficulty": 1
  },
  "ode_to_joy.musicxml": {
   "title": "Ode to Joy",
   "composer": "Ludwig van Beethoven",
   "category": "Classical",
   "id": "sample:ode_to_joy.musicxml",
-  "source": "piano_learn"
+  "source": "piano_learn",
+  "difficulty": 1
  },
  "fur_elise.musicxml": {
   "title": "Für Elise",
   "composer": "Ludwig van Beethoven",
   "category": "Classical",
   "id": "sample:fur_elise.musicxml",
-  "source": "piano_learn"
+  "source": "piano_learn",
+  "difficulty": 3
  }
 }

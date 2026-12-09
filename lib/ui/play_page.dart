@@ -13,6 +13,7 @@ import '../score/fingering.dart';
 import '../score/score.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
+import 'keep_screen_on.dart';
 import 'song_progress.dart';
 import 'trouble_bar_strip.dart';
 import 'versions_menu.dart';
@@ -216,7 +217,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
     final session = _session;
     final song = _source.song;
     final canNext = _source.next != null;
-    return Scaffold(
+    return KeepScreenOn(child: Scaffold(
       appBar: AppBar(
         title: ListenableBuilder(listenable: widget.services.library, builder: (_, _) => _title()),
         actions: [
@@ -270,7 +271,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
                   songId: _source.id,
                   onNext: canNext ? _next : null,
                 ),
-    );
+    ));
   }
 }
 

@@ -33,7 +33,7 @@ class SongEntry {
   String title; // editable for imported songs
   String? composer;
   final String keyName;
-  final int difficulty;
+  int difficulty; // hand grade for bundled songs; estimated from the notes for imports
   final int measures;
   final String path; // asset key (bundled) or file path (imported)
   final bool bundled;
@@ -120,6 +120,9 @@ class SongLibrary extends ChangeNotifier {
   static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church', 'assets/catalogue/soundtracks'];
   static const _catalogueOrder = ['Church', 'Hymns', 'Christmas', 'Classical', 'Folk', 'Kids'];
 
+  /// Bump when the difficulty estimate changes, so imported songs are re-rated once on the next launch.
+  static const difficultyVersion = 2;
+
   List<SongEntry> songs = [];
   List<String> categories = []; // user-made, sorted A–Z
   late Directory _dir;
@@ -136,9 +139,10 @@ class SongLibrary extends ChangeNotifier {
     ];
   }
 
-  Future<void> load() async {
-    _dir = Directory('${(await getApplicationSupportDirectory()).path}/library');
+  Future<void> load({Directory? dir}) async {
+    _dir = Directory('${(dir ?? await getApplicationSupportDirectory()).path}/library');
     await _dir.create(recursive: true);
+    var savedVersion = 1; // indexes from before difficultyVersion was saved
     if (await _index.exists()) {
       try {
         // Older indexes are a bare list of songs.
@@ -146,10 +150,12 @@ class SongLibrary extends ChangeNotifier {
         final list = (data is List ? data : data['songs']) as List;
         songs = list.map((e) => SongEntry.fromJson(e as Map<String, dynamic>)).toList();
         if (data is Map) categories = [...?(data['categories'] as List?)?.cast<String>()];
+        if (data is Map) savedVersion = data['difficultyVersion'] as int? ?? 1;
       } catch (e) {
         debugPrint('Library index unreadable, rebuilding: $e');
       }
     }
+    if (savedVersion != difficultyVersion) await _reestimateImports();
     // Replace bundled entries with the current catalogue, keeping the user's data for each song.
     final old = {for (final s in songs) s.id: s};
     final bundled = <SongEntry>[];
@@ -180,12 +186,27 @@ class SongLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Re-rates imported songs with the current estimate (bundled songs get theirs from the catalogue).
+  Future<void> _reestimateImports() async {
+    for (final s in songs.where((s) => !s.bundled)) {
+      try {
+        s.difficulty = (await loadScore(s)).difficulty;
+      } catch (e) {
+        debugPrint('Could not re-rate ${s.path}: $e'); // keeps its old rating
+      }
+    }
+  }
+
   Future<void> _saving = Future.value();
 
   /// Saves the index, one write at a time so overlapping saves can't interleave.
   /// The caller sees a failed write; the queue carries on regardless.
   Future<void> _save() {
-    final json = jsonEncode({'songs': songs.map((s) => s.toJson()).toList(), 'categories': categories});
+    final json = jsonEncode({
+      'songs': songs.map((s) => s.toJson()).toList(),
+      'categories': categories,
+      'difficultyVersion': difficultyVersion,
+    });
     final write = _saving.then((_) => _index.writeAsString(json));
     _saving = write.then((_) {}, onError: (Object e) => debugPrint('Library index save failed: $e'));
     return write;
