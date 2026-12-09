@@ -1,0 +1,103 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'run_record.dart';
+
+/// Practice progress, kept in progress.json beside the library: the run
+/// history of every song (or exercise: anything with a string id).
+///
+/// A ChangeNotifier is Flutter's tiny observable store: widgets subscribe with
+/// a ListenableBuilder and rebuild on notifyListeners().
+class ProgressStore extends ChangeNotifier {
+  final Map<String, List<RunRecord>> _runs = {};
+
+  /// Best scores from before runs were recorded, by song id. Their speed, mode
+  /// and hands are unknown, so they're shown apart from the history.
+  Map<String, double> legacyBest = {};
+
+  File? _file;
+  bool loaded = false;
+
+  List<RunRecord> runsFor(String id) => _runs[id] ?? const [];
+
+  /// Reads the saved progress. The first time (no file yet) the library's
+  /// existing best scores are carried over as [legacyBests].
+  Future<void> load({Directory? dir, Map<String, double> legacyBests = const {}}) async {
+    dir ??= await getApplicationSupportDirectory();
+    final file = File('${dir.path}/progress.json');
+    var fresh = true;
+    if (await file.exists()) {
+      try {
+        _read(jsonDecode(await file.readAsString()) as Map<String, dynamic>);
+        fresh = false;
+      } catch (e) {
+        debugPrint('Progress file unreadable, set aside as progress.json.bad: $e');
+        try {
+          await file.rename('${file.path}.bad');
+        } catch (_) {}
+      }
+    }
+    if (fresh) legacyBest = migrateLegacyBests(legacyBests);
+    _file = file;
+    loaded = true;
+    notifyListeners();
+    await _save();
+  }
+
+  void _read(Map<String, dynamic> data) {
+    final runs = (data['runs'] as Map<String, dynamic>? ?? {}).map((id, list) =>
+        MapEntry(id, [for (final r in list as List) RunRecord.fromJson(r as Map<String, dynamic>)]));
+    // Anything recorded before the file finished loading goes after it.
+    _runs.forEach((id, added) => runs.putIfAbsent(id, () => []).addAll(added));
+    _runs
+      ..clear()
+      ..addAll(runs);
+    legacyBest = (data['legacyBest'] as Map<String, dynamic>? ?? {}).map((id, v) => MapEntry(id, (v as num).toDouble()));
+  }
+
+  Map<String, Object?> toJson() => {
+        'version': 1,
+        'runs': _runs.map((id, list) => MapEntry(id, [for (final r in list) r.toJson()])),
+        'legacyBest': legacyBest,
+      };
+
+  /// Adds a finished or stopped run to [id]'s history.
+  Future<void> addRun(String id, RunRecord run) {
+    _runs[id] = compactRuns([...runsFor(id), run]);
+    return _changed();
+  }
+
+  /// Drops everything kept for a song that was removed from the library.
+  Future<void> forget(String id) {
+    _runs.remove(id);
+    legacyBest.remove(id);
+    return _changed();
+  }
+
+  Future<void> _changed() {
+    notifyListeners();
+    return _save();
+  }
+
+  Future<void> _saving = Future.value();
+
+  /// One write at a time, as in SongLibrary. A failed write is only logged.
+  Future<void> _save() {
+    final file = _file;
+    if (file == null) return Future.value(); // not loaded yet: load() merges and saves
+    final json = jsonEncode(toJson());
+    return _saving = _saving
+        .then((_) => file.writeAsString(json))
+        .then((_) {}, onError: (Object e) => debugPrint('Progress save failed: $e'));
+  }
+}
+
+/// The library's single "best" per song, as carried into the progress file the
+/// first time it's created. Songs never finished have nothing to carry.
+Map<String, double> migrateLegacyBests(Map<String, double?> bests) => {
+      for (final e in bests.entries)
+        if (e.value != null) e.key: e.value!,
+    };

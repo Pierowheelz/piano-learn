@@ -23,6 +23,10 @@ Future<void> main() async {
   );
   runApp(PianoLearnApp(services: services));
   await Future.wait([services.midi.init(), services.library.load()]);
+  // After the library: the first run carries its best scores into the history.
+  await services.progress.load(legacyBests: {
+    for (final s in services.library.songs) s.id: ?s.best,
+  });
 }
 
 class PianoLearnApp extends StatelessWidget {

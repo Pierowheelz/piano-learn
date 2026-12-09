@@ -6,11 +6,13 @@ import '../library/song_library.dart';
 import '../library/song_query.dart';
 import '../notation/score_view.dart';
 import '../practice/practice_session.dart';
+import '../progress/run_recorder.dart';
 import '../score/fingering.dart';
 import '../score/score.dart';
 import 'bar_map.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
+import 'song_progress.dart';
 import 'versions_menu.dart';
 
 /// Loads a song, then shows the practice screen.
@@ -25,6 +27,7 @@ class PlayPage extends StatefulWidget {
 
 class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
   PracticeSession? _session;
+  RunRecorder? _recorder; // saves each run to the history
   Map<int, int> _fingers = const {};
   Object? _error;
 
@@ -49,6 +52,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           vsync: this,
         )..onFinished = (acc) => widget.services.library.recordResult(widget.song, acc);
       });
+      _recorder = RunRecorder(_session!, songId: widget.song.id, store: widget.services.progress);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -56,6 +60,7 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _recorder?.dispose(); // before the session: saves a run that's still going
     _session?.dispose();
     super.dispose();
   }
@@ -113,6 +118,17 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
                 onPressed: () => widget.services.library.toggleFavourite(widget.song),
               );
             },
+          ),
+          IconButton(
+            tooltip: 'Progress',
+            icon: const Icon(Icons.insights),
+            onPressed: () => showSongProgress(
+              context,
+              progress: widget.services.progress,
+              songId: widget.song.id,
+              title: widget.song.title,
+              barLabel: session == null ? null : (i) => session.score.measures[i].number,
+            ),
           ),
           ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),

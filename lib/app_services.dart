@@ -6,6 +6,7 @@ import 'library/song_library.dart';
 import 'midi/midi_connection.dart';
 import 'practice/metronome.dart';
 import 'practice/piano_synth.dart';
+import 'progress/progress_store.dart';
 
 /// Long-lived app objects shared by every page.
 class AppServices {
@@ -16,6 +17,9 @@ class AppServices {
   final KeyboardState keyboard;
   final MidiConnection midi;
   final SongLibrary library;
+
+  /// Run history and practice stats.
+  final ProgressStore progress = ProgressStore();
   final Metronome metronome;
   final PianoSynth synth;
   final SharedPreferences prefs;

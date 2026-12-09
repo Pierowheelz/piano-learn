@@ -12,6 +12,7 @@ import '../library/song_query.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart';
 import 'play_page.dart';
+import 'song_progress.dart';
 import 'versions_menu.dart';
 
 const _sortPref = 'library.sort';
@@ -128,10 +129,12 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _remove(SongEntry song) async {
     final ok = await _confirm(
       title: 'Remove song?',
-      message: '"${song.title}" and its best score will be removed from your library.',
+      message: '"${song.title}", its best score and its run history will be removed from your library.',
       action: 'Remove',
     );
-    if (ok) await library.remove(song);
+    if (!ok) return;
+    await library.remove(song);
+    await widget.services.progress.forget(song.id);
   }
 
   void _toggleHidden(SongEntry song) {
@@ -197,6 +200,10 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _songMenu(SongEntry s) => PopupMenuButton<void>(
     tooltip: 'More',
     itemBuilder: (_) => [
+      PopupMenuItem(
+        onTap: () => showSongProgress(context, progress: widget.services.progress, songId: s.id, title: s.title),
+        child: const Text('Progress…'),
+      ),
       PopupMenuItem(onTap: () => _editCategories(s), child: const Text('Categories…')),
       PopupMenuItem(onTap: () => _toggleHidden(s), child: Text(s.hidden ? 'Unhide' : 'Hide')),
       if (!s.bundled) ...[
