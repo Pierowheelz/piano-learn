@@ -320,7 +320,7 @@ class PracticeSession extends ChangeNotifier {
       _resetFrom(rangeStartTick.toDouble());
     }
     unawaited(metronome.prepare());
-    if (mode == PracticeMode.listen || (playAlong && canPlayAlong)) _prepareSound();
+    if (mode == PracticeMode.listen) _prepareSound(); // the output may have switched (synth <-> piano)
     if (mode == PracticeMode.tempo && state != SessionState.armed) {
       // First tap: start on the first note you play. Second tap: count in.
       state = SessionState.armed;
@@ -388,10 +388,7 @@ class PracticeSession extends ChangeNotifier {
   void setMode(PracticeMode m) {
     pause();
     mode = m;
-    if (m == PracticeMode.listen) {
-      if (state == SessionState.finished) state = SessionState.stopped; // drop the old result card
-      _prepareSound();
-    }
+    if (m == PracticeMode.listen && state == SessionState.finished) state = SessionState.stopped; // drop the old result card
     _syncPointers();
     notifyListeners();
   }
@@ -402,7 +399,6 @@ class PracticeSession extends ChangeNotifier {
     hands = h;
     _releaseAll(); // the other hand may now be yours
     _syncWait();
-    if (playAlong && canPlayAlong) _prepareSound(); // warm up now, or the first notes come out silent
     version++;
     if (chordsActive != chords) return restart(); // chord scoring on or off: as in [setChordMode]
     notifyListeners();
@@ -421,7 +417,6 @@ class PracticeSession extends ChangeNotifier {
   void setPlayAlong(bool on) {
     playAlong = on;
     if (!on && mode != PracticeMode.listen) _releaseAll();
-    if (on && canPlayAlong) _prepareSound();
     notifyListeners();
   }
 
