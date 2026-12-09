@@ -34,6 +34,7 @@ class PlaySource {
     this.song,
     this.next,
     this.barHistory = true,
+    this.drill = false,
   });
 
   /// A song from the library (favourite button, best score saved on the song).
@@ -54,6 +55,7 @@ class PlaySource {
         load: () async => spec.build(),
         onOpen: () => services.exercises.markPlayed(spec.id),
         onFinished: (acc) => services.exercises.recordResult(spec.id, acc),
+        drill: spec.kind.group == ExerciseGroup.scales,
       );
 
   /// A generated sight-reading piece; "New piece" makes another at the same level.
@@ -74,6 +76,9 @@ class PlaySource {
   /// Whether this id is always the same music, so trouble can be tallied per
   /// bar. Not for sight reading: every piece at a level shares one id.
   final bool barHistory;
+
+  /// Scales and arpeggios: open looping.
+  final bool drill;
 
   final String title;
   final String? subtitle;
@@ -145,6 +150,10 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           ..setMetronome(previous.metronomeOn);
         _recorder?.dispose(); // before its session: saves a run that's still going
         previous.dispose();
+      } else {
+        // Opens in Wait mode, ready: the first expected note starts the run.
+        session.setMode(PracticeMode.wait);
+        if (source.drill) session.setLoop(on: true);
       }
       setState(() {
         _fingers = fingers;

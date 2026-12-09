@@ -79,7 +79,8 @@ class PracticeSession extends ChangeNotifier {
   int version = 0; // bumps whenever note colours change
   int countInBeatsLeft = 0;
 
-  /// Called when a run reaches the end (not when looping) with accuracy 0..1.
+  /// Called when a run reaches the end with accuracy 0..1: the end of the
+  /// piece, or each pass of a loop over the whole piece (not of a section).
   void Function(double accuracy)? onFinished;
 
   final Map<int, NoteState> _states = {};
@@ -512,6 +513,9 @@ class PracticeSession extends ChangeNotifier {
       if (mode == PracticeMode.tempo) _checkMisses(end + _lateSeconds * rate);
       _releaseAll();
       if (loopOn) {
+        // Looping the whole piece: each pass is a finished run (scales open this way).
+        final whole = loopStart == 0 && loopEnd == score.measures.length - 1;
+        if (whole && mode != PracticeMode.listen && stats.total > 0) onFinished?.call(accuracy);
         _resetFrom(rangeStartTick.toDouble());
         if (mode == PracticeMode.tempo) _beginCountIn();
         notifyListeners();
