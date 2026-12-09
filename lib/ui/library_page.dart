@@ -12,6 +12,7 @@ import '../library/song_query.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart';
 import 'play_page.dart';
+import 'practice_stats.dart';
 import 'song_progress.dart';
 import 'versions_menu.dart';
 
@@ -266,6 +267,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 onPressed: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => FreePlayPage(services: widget.services))),
               ),
+              PracticeTimeButton(progress: widget.services.progress),
               ThemeToggle(widget.services),
               ConnectionChip(midi: widget.services.midi),
               const SizedBox(width: 16),

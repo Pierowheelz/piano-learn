@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_learn/input/keyboard_state.dart';
 import 'package:piano_learn/practice/metronome.dart';
 import 'package:piano_learn/practice/practice_session.dart';
+import 'package:piano_learn/progress/practice_time.dart';
 import 'package:piano_learn/progress/progress_store.dart';
 import 'package:piano_learn/progress/run_record.dart';
 import 'package:piano_learn/progress/run_recorder.dart';
@@ -108,6 +109,12 @@ void main() {
       final third = ProgressStore();
       await third.load(dir: dir);
       expect(third.troubleFor('a'), [0, 2]);
+
+      third.addPracticeTime(DateTime(2026, 12, 9, 12), const Duration(minutes: 3));
+      await third.savePracticeTime();
+      final fourth = ProgressStore();
+      await fourth.load(dir: dir);
+      expect(fourth.practiceDays, {'2026-12-09': 180000});
     });
 
     test('migration skips songs that were never finished', () {
@@ -173,6 +180,49 @@ void main() {
     });
   });
 
+  group('practice time', () {
+    test('adds up within a day', () {
+      final days = <String, int>{};
+      addPlayedTime(days, DateTime(2026, 12, 9, 18, 30), const Duration(minutes: 10));
+      addPlayedTime(days, DateTime(2026, 12, 9, 21), const Duration(seconds: 90));
+      expect(days, {'2026-12-09': 690000});
+    });
+
+    test('a stretch across midnight is split between the two days', () {
+      final days = <String, int>{};
+      addPlayedTime(days, DateTime(2026, 1, 1, 0, 10), const Duration(minutes: 25));
+      expect(days, {'2026-01-01': 10 * 60000, '2025-12-31': 15 * 60000});
+      addPlayedTime(days, DateTime(2026, 1, 2), const Duration(minutes: 5)); // ending exactly at midnight
+      expect(days['2026-01-01'], 15 * 60000);
+      expect(days.containsKey('2026-01-02'), isFalse);
+    });
+
+    test('last days are listed oldest first, with gaps as zero', () {
+      final days = {'2026-12-09': 5, '2026-12-07': 3, '2026-11-30': 9};
+      final week = lastDays(days, DateTime(2026, 12, 9, 23, 59), 7);
+      expect(week.map((d) => d.ms), [0, 0, 0, 0, 3, 0, 5]);
+      expect(week.first.day, DateTime(2026, 12, 3));
+      expect(lastDays(days, DateTime(2026, 12, 9), 30).map((d) => d.ms).reduce((a, b) => a + b), 17);
+    });
+
+    test('streak counts days in a row, and today not yet practised does not break it', () {
+      const m = 60000;
+      final today = DateTime(2026, 3, 2, 8);
+      expect(practiceStreak({}, today), 0);
+      expect(practiceStreak({'2026-03-02': m, '2026-03-01': m, '2026-02-28': m, '2026-02-26': m}, today), 3);
+      expect(practiceStreak({'2026-03-01': m, '2026-02-28': m}, today), 2);
+      expect(practiceStreak({'2026-03-02': 5000, '2026-03-01': m}, today), 1); // a few seconds today don't count yet
+      expect(practiceStreak({'2026-02-28': m}, today), 0);
+    });
+
+    test('old days are pruned; times are formatted', () {
+      final days = {for (var d = 1; d <= 9; d++) '2026-01-0$d': d};
+      pruneDays(days, keep: 3);
+      expect(days.keys, ['2026-01-07', '2026-01-08', '2026-01-09']);
+      expect([0, 20000, 25 * 60000, 65 * 60000].map(formatPracticeTime), ['0 min', '<1 min', '25 min', '1 h 05 min']);
+    });
+  });
+
   group('run recorder', () {
     // Twinkle, right hand: C C G G A A G ...
     const opening = [60, 60, 67, 67, 69, 69, 67];
@@ -212,12 +262,14 @@ void main() {
       expect((r.hit, r.missed, r.wrong), (7, 0, 1));
       expect(r.complete, isFalse);
       expect(r.seconds, 14);
+      expect(t.store.practiceDays, {'2026-12-09': 14000});
       // The wrong note is the trouble, in the bar the playhead was waiting in.
       final wrongBar = t.session.score.measureAt(t.session.score.notes.where((n) => n.staff == 0).elementAt(6).onset);
       final trouble = t.store.troubleFor('twinkle')!;
       expect(trouble[wrongBar], 1);
       expect(trouble.reduce((a, b) => a + b), 1);
       t.recorder.dispose();
+      await tester.idle();
       expect(t.store.runsFor('twinkle').length, 1);
       t.session.dispose();
     });
@@ -228,6 +280,7 @@ void main() {
       press(t.kb, 60);
       t.session.restart();
       t.recorder.dispose();
+      await tester.idle();
       expect(t.store.runsFor('twinkle'), isEmpty);
       t.session.dispose();
     });
@@ -239,6 +292,7 @@ void main() {
         press(t.kb, midi);
       }
       t.recorder.dispose();
+      await tester.idle();
       final r = t.store.runsFor('twinkle').single;
       expect((r.loopStart, r.loopEnd, r.hit, r.total), (0, 1, 7, 7));
       expect(r.complete, isTrue);
@@ -254,6 +308,7 @@ void main() {
       }
       t.session.pause();
       t.recorder.dispose();
+      await tester.idle();
       expect(t.store.runsFor('twinkle'), isEmpty);
       t.session.dispose();
     });

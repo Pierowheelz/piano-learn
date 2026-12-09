@@ -4,18 +4,20 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'practice_time.dart';
 import 'run_record.dart';
 import 'trouble.dart';
 
 /// Practice progress, kept in progress.json beside the library: the run
 /// history of every song (or exercise: anything with a string id) and its
-/// per-bar trouble tally.
+/// per-bar trouble tally, plus practice time per day.
 ///
 /// A ChangeNotifier is Flutter's tiny observable store: widgets subscribe with
 /// a ListenableBuilder and rebuild on notifyListeners().
 class ProgressStore extends ChangeNotifier {
   final Map<String, List<RunRecord>> _runs = {};
   final Map<String, List<double>> _trouble = {};
+  final Map<String, int> _days = {}; // local date -> ms spent playing
 
   /// Best scores from before runs were recorded, by song id. Their speed, mode
   /// and hands are unknown, so they're shown apart from the history.
@@ -29,6 +31,9 @@ class ProgressStore extends ChangeNotifier {
   /// Missed and wrong notes per bar, recent runs weighing most (see trouble.dart).
   /// Null until a run has been recorded.
   List<double>? troubleFor(String id) => _trouble[id];
+
+  /// Milliseconds spent playing per local date ("2026-12-09"); see practice_time.dart.
+  Map<String, int> get practiceDays => _days;
 
   /// Reads the saved progress. The first time (no file yet) the library's
   /// existing best scores are carried over as [legacyBests].
@@ -68,6 +73,11 @@ class ProgressStore extends ChangeNotifier {
     _trouble
       ..clear()
       ..addAll(trouble);
+    final days = (data['days'] as Map<String, dynamic>? ?? {}).cast<String, int>();
+    _days.forEach((day, ms) => days[day] = (days[day] ?? 0) + ms);
+    _days
+      ..clear()
+      ..addAll(days);
     legacyBest = (data['legacyBest'] as Map<String, dynamic>? ?? {}).map((id, v) => MapEntry(id, (v as num).toDouble()));
   }
 
@@ -75,6 +85,7 @@ class ProgressStore extends ChangeNotifier {
         'version': 1,
         'runs': _runs.map((id, list) => MapEntry(id, [for (final r in list) r.toJson()])),
         'trouble': _trouble.map((id, list) => MapEntry(id, [for (final v in list) (v * 100).round() / 100])),
+        'days': _days,
         'legacyBest': legacyBest,
       };
 
@@ -85,6 +96,16 @@ class ProgressStore extends ChangeNotifier {
     if (barErrors != null && barsPlayed != null) {
       _trouble[id] = addRunTrouble(_trouble[id], errors: barErrors, played: barsPlayed);
     }
+    return _changed();
+  }
+
+  /// Counts a stretch of playing that ended at [end]. Kept in memory only (it's
+  /// called on every key press); [savePracticeTime] writes it out.
+  void addPracticeTime(DateTime end, Duration played) => addPlayedTime(_days, end, played);
+
+  /// Saves the practice time and refreshes anything showing it.
+  Future<void> savePracticeTime() {
+    pruneDays(_days);
     return _changed();
   }
 

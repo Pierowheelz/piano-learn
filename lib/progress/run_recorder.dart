@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../practice/practice_session.dart';
 import 'progress_store.dart';
 import 'run_record.dart';
@@ -110,11 +112,16 @@ class RunRecorder {
     if (_playing) {
       var d = now.difference(_mark);
       if (_waiting && d > waitIdleCap) d = waitIdleCap;
-      if (!d.isNegative) _played += d;
+      if (!d.isNegative) {
+        _played += d;
+        store.addPracticeTime(now, d);
+      }
     }
+    final wasPlaying = _playing;
     _mark = now;
     _playing = session.state == SessionState.playing && session.mode != PracticeMode.listen;
     _waiting = session.mode == PracticeMode.wait;
+    if (wasPlaying && !_playing) store.savePracticeTime(); // paused, finished or stopped
   }
 
   void _commit(_Snap p, DateTime now) {
@@ -149,10 +156,19 @@ class RunRecorder {
   }
 
   /// Saves a run that's still open. Call before disposing the session.
+  ///
+  /// The saving waits a microtask (like queueMicrotask in JS): this runs while
+  /// Flutter is tearing the page down, when widgets listening to the store
+  /// aren't allowed to be told to rebuild.
   void dispose() {
     session.removeListener(_onChange);
     final now = _now();
+    final open = _playing;
     _addTime(now);
-    if (_last case final p?) _commit(p, now);
+    final p = _last;
+    scheduleMicrotask(() {
+      if (p != null) _commit(p, now);
+      if (open) store.savePracticeTime(); // closed mid-run: nothing else saved the time
+    });
   }
 }
