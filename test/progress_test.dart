@@ -8,6 +8,7 @@ import 'package:piano_learn/practice/practice_session.dart';
 import 'package:piano_learn/progress/progress_store.dart';
 import 'package:piano_learn/progress/run_record.dart';
 import 'package:piano_learn/progress/run_recorder.dart';
+import 'package:piano_learn/progress/trouble.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
 
 RunRecord run({
@@ -101,6 +102,12 @@ void main() {
       expect(again.legacyBest, {'a': 0.92});
       expect(again.runsFor('a').single.accuracy, 0.9);
       expect(again.runsFor('b'), isEmpty);
+      expect(again.troubleFor('a'), isNull);
+
+      await again.addRun('a', run(), barErrors: [0, 2], barsPlayed: [true, true]);
+      final third = ProgressStore();
+      await third.load(dir: dir);
+      expect(third.troubleFor('a'), [0, 2]);
     });
 
     test('migration skips songs that were never finished', () {
@@ -122,6 +129,47 @@ void main() {
       await store.forget('a');
       expect(store.runsFor('a'), isEmpty);
       expect(store.legacyBest, isEmpty);
+    });
+  });
+
+  group('bar trouble', () {
+    test('errors add up on the bars a run played; other bars are left alone', () {
+      var t = addRunTrouble(null, errors: [2, 0, 1, 0], played: [true, true, true, false]);
+      expect(t, [2, 0, 1, 0]);
+      t = addRunTrouble(t, errors: [1, 0, 0, 3], played: [true, true, false, true]);
+      expect(t[0], closeTo(2 * troubleDecay + 1, 1e-9));
+      expect(t.sublist(1), [0, 1, 3]); // bar 3 wasn't played again: unchanged
+    });
+
+    test('a bar played cleanly cools down until it no longer counts', () {
+      var t = addRunTrouble(null, errors: [2], played: [true]);
+      var passes = 0;
+      while (troubleLevels(t)[0] > 0) {
+        t = addRunTrouble(t, errors: [0], played: [true]);
+        passes++;
+      }
+      expect(passes, 5);
+      expect(weakestBars(t), isNull);
+    });
+
+    test('a tally for a different bar count starts again', () {
+      expect(addRunTrouble([5, 5], errors: [0, 1, 0], played: [true, true, true]), [0, 1, 0]);
+    });
+
+    test('levels are relative to the worst bar, and a single slip stays faint', () {
+      expect(troubleLevels([0, 3, 6, 0.1]), [0, 0.5, 1, 0]);
+      expect(troubleLevels([0, 1, 0])[1], closeTo(1 / 3, 1e-9));
+    });
+
+    test('weakest bars: the worst bar plus bad neighbours, at most four', () {
+      expect(weakestBars([0, 0, 0]), isNull);
+      expect(weakestBars([]), isNull);
+      expect(weakestBars([0, 0, 4, 0, 0]), (start: 2, end: 2));
+      expect(weakestBars([0, 2, 4, 3, 0, 0]), (start: 1, end: 3));
+      expect(weakestBars([0, 1, 4, 3, 0, 0]), (start: 2, end: 3)); // bar 1 is under 40% of the worst
+      expect(weakestBars([3, 3, 3, 5, 3, 3, 3]), (start: 1, end: 4)); // capped at four, worst bar kept central
+      expect(weakestBars([5, 4, 0, 0, 9]), (start: 4, end: 4)); // the single worst bar wins over a pair
+      expect(weakestBars([0, 0, 2, 2], maxBars: 1), (start: 2, end: 2));
     });
   });
 
@@ -164,6 +212,11 @@ void main() {
       expect((r.hit, r.missed, r.wrong), (7, 0, 1));
       expect(r.complete, isFalse);
       expect(r.seconds, 14);
+      // The wrong note is the trouble, in the bar the playhead was waiting in.
+      final wrongBar = t.session.score.measureAt(t.session.score.notes.where((n) => n.staff == 0).elementAt(6).onset);
+      final trouble = t.store.troubleFor('twinkle')!;
+      expect(trouble[wrongBar], 1);
+      expect(trouble.reduce((a, b) => a + b), 1);
       t.recorder.dispose();
       expect(t.store.runsFor('twinkle').length, 1);
       t.session.dispose();

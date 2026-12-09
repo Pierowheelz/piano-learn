@@ -5,14 +5,17 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'run_record.dart';
+import 'trouble.dart';
 
 /// Practice progress, kept in progress.json beside the library: the run
-/// history of every song (or exercise: anything with a string id).
+/// history of every song (or exercise: anything with a string id) and its
+/// per-bar trouble tally.
 ///
 /// A ChangeNotifier is Flutter's tiny observable store: widgets subscribe with
 /// a ListenableBuilder and rebuild on notifyListeners().
 class ProgressStore extends ChangeNotifier {
   final Map<String, List<RunRecord>> _runs = {};
+  final Map<String, List<double>> _trouble = {};
 
   /// Best scores from before runs were recorded, by song id. Their speed, mode
   /// and hands are unknown, so they're shown apart from the history.
@@ -22,6 +25,10 @@ class ProgressStore extends ChangeNotifier {
   bool loaded = false;
 
   List<RunRecord> runsFor(String id) => _runs[id] ?? const [];
+
+  /// Missed and wrong notes per bar, recent runs weighing most (see trouble.dart).
+  /// Null until a run has been recorded.
+  List<double>? troubleFor(String id) => _trouble[id];
 
   /// Reads the saved progress. The first time (no file yet) the library's
   /// existing best scores are carried over as [legacyBests].
@@ -55,24 +62,36 @@ class ProgressStore extends ChangeNotifier {
     _runs
       ..clear()
       ..addAll(runs);
+    final trouble = (data['trouble'] as Map<String, dynamic>? ?? {})
+        .map((id, list) => MapEntry(id, [for (final v in list as List) (v as num).toDouble()]));
+    _trouble.forEach((id, added) => trouble.putIfAbsent(id, () => added));
+    _trouble
+      ..clear()
+      ..addAll(trouble);
     legacyBest = (data['legacyBest'] as Map<String, dynamic>? ?? {}).map((id, v) => MapEntry(id, (v as num).toDouble()));
   }
 
   Map<String, Object?> toJson() => {
         'version': 1,
         'runs': _runs.map((id, list) => MapEntry(id, [for (final r in list) r.toJson()])),
+        'trouble': _trouble.map((id, list) => MapEntry(id, [for (final v in list) (v * 100).round() / 100])),
         'legacyBest': legacyBest,
       };
 
-  /// Adds a finished or stopped run to [id]'s history.
-  Future<void> addRun(String id, RunRecord run) {
+  /// Adds a finished or stopped run to [id]'s history. [barErrors] (missed
+  /// plus wrong notes per bar) and [barsPlayed] update its trouble tally.
+  Future<void> addRun(String id, RunRecord run, {List<int>? barErrors, List<bool>? barsPlayed}) {
     _runs[id] = compactRuns([...runsFor(id), run]);
+    if (barErrors != null && barsPlayed != null) {
+      _trouble[id] = addRunTrouble(_trouble[id], errors: barErrors, played: barsPlayed);
+    }
     return _changed();
   }
 
   /// Drops everything kept for a song that was removed from the library.
   Future<void> forget(String id) {
     _runs.remove(id);
+    _trouble.remove(id);
     legacyBest.remove(id);
     return _changed();
   }

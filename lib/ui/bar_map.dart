@@ -6,8 +6,12 @@ import '../practice/practice_session.dart';
 /// Overview of every bar along the bottom of the play screen. Tap a bar to
 /// jump there; drag to mark a section to repeat, or drag its handles.
 class BarMap extends StatefulWidget {
-  const BarMap({super.key, required this.session});
+  const BarMap({super.key, required this.session, this.trouble});
   final PracticeSession session;
+
+  /// Trouble level 0..1 per bar from earlier runs (see progress/trouble.dart);
+  /// bars that keep going wrong are tinted.
+  final List<double>? trouble;
 
   @override
   State<BarMap> createState() => _BarMapState();
@@ -65,7 +69,7 @@ class _BarMapState extends State<BarMap> {
           listenable: Listenable.merge([s, s.tick]),
           builder: (context, _) => Padding(
             padding: const EdgeInsets.symmetric(horizontal: inset),
-            child: CustomPaint(size: Size(w, c.maxHeight), painter: _BarMapPainter(s, scheme)),
+            child: CustomPaint(size: Size(w, c.maxHeight), painter: _BarMapPainter(s, scheme, widget.trouble)),
           ),
         ),
       );
@@ -74,9 +78,10 @@ class _BarMapState extends State<BarMap> {
 }
 
 class _BarMapPainter extends CustomPainter {
-  _BarMapPainter(this.s, this.scheme);
+  _BarMapPainter(this.s, this.scheme, this.trouble);
   final PracticeSession s;
   final ColorScheme scheme;
+  final List<double>? trouble;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -98,13 +103,24 @@ class _BarMapPainter extends CustomPainter {
       }
     }
     final current = s.score.measureAt(s.tick.value.floor().clamp(0, s.score.length));
+    // Trouble from earlier runs: a warm tint on bars not yet played this run,
+    // and a thin line above every troubled bar that stays once it's played.
+    final trouble = this.trouble?.length == count ? this.trouble : null;
+    final warm = scheme.brightness == Brightness.dark ? Colors.deepOrange.shade300 : Colors.deepOrange.shade400;
     for (var i = 0; i < count; i++) {
       final played = hits[i] + missed[i];
+      final level = trouble?[i] ?? 0;
       final color = played == 0
-          ? scheme.surfaceContainerHighest
+          ? Color.lerp(scheme.surfaceContainerHighest, warm, level * 0.55)!
           : Color.lerp(Colors.grey, Colors.green, hits[i] / totals[i].clamp(1, 1 << 30))!;
       final r = Rect.fromLTRB(i * bw + 0.5, cellTop, (i + 1) * bw - 0.5, cellBottom);
       canvas.drawRect(r, Paint()..color = color);
+      if (level > 0) {
+        canvas.drawRect(
+          Rect.fromLTRB(r.left, cellTop - 4, r.right, cellTop - 1.5),
+          Paint()..color = warm.withValues(alpha: 0.35 + 0.65 * level),
+        );
+      }
       if (i == current) {
         canvas.drawRect(
           r.inflate(1),

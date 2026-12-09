@@ -3,7 +3,18 @@ import 'progress_store.dart';
 import 'run_record.dart';
 
 /// What a run looks like at one moment: its settings and the score so far.
-typedef _Snap = ({PracticeMode mode, Hands hands, int? loopStart, int? loopEnd, int hit, int missed, int wrong, int total});
+typedef _Snap = ({
+  PracticeMode mode,
+  Hands hands,
+  int? loopStart,
+  int? loopEnd,
+  int hit,
+  int missed,
+  int wrong,
+  int total,
+  List<int> barErrors, // missed + wrong notes in each bar
+  List<int> barJudged, // notes given any verdict in each bar
+});
 
 extension on _Snap {
   int get judged => hit + missed + wrong;
@@ -44,7 +55,25 @@ class RunRecorder {
   _Snap _snap() {
     final s = session, stats = s.stats;
     final section = s.loopOn && (s.loopStart > 0 || s.loopEnd < s.score.measures.length - 1);
+    // Per bar, for the trouble heatmap. A wrong note belongs to the bar the
+    // playhead was in; in wait mode they're the only errors there are.
+    final bars = s.score.measures.length;
+    final barErrors = List.filled(bars, 0), barJudged = List.filled(bars, 0);
+    for (final n in s.score.notes) {
+      if (!n.playable || !s.counts(n)) continue;
+      final state = s.stateOf(n);
+      if (state == NoteState.pending) continue;
+      barJudged[n.measure]++;
+      if (state == NoteState.missed) barErrors[n.measure]++;
+    }
+    for (final w in s.wrongNotes) {
+      final bar = s.score.measureAt(w.tick.floor().clamp(0, s.score.length));
+      barErrors[bar]++;
+      barJudged[bar]++;
+    }
     return (
+      barErrors: barErrors,
+      barJudged: barJudged,
       mode: s.mode,
       hands: s.hands,
       loopStart: section ? s.loopStart : null,
@@ -92,6 +121,7 @@ class RunRecorder {
     final fresh = p.judged - _base.judged; // what this run itself added
     final seconds = (_played.inMilliseconds / 1000).round();
     final speed = _speed;
+    final base = _base;
     _last = null;
     _speed = double.infinity;
     _played = Duration.zero;
@@ -111,6 +141,10 @@ class RunRecorder {
         total: p.total,
         seconds: seconds,
       ),
+      // Only what this run added: after seeking back, earlier bars keep their
+      // marks on screen but have been counted already.
+      barErrors: [for (var i = 0; i < p.barErrors.length; i++) (p.barErrors[i] - base.barErrors[i]).clamp(0, 1 << 30)],
+      barsPlayed: [for (var i = 0; i < p.barJudged.length; i++) p.barJudged[i] > base.barJudged[i]],
     );
   }
 

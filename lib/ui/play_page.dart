@@ -9,10 +9,10 @@ import '../practice/practice_session.dart';
 import '../progress/run_recorder.dart';
 import '../score/fingering.dart';
 import '../score/score.dart';
-import 'bar_map.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart' show computerKeyboardAsPiano;
 import 'song_progress.dart';
+import 'trouble_bar_strip.dart';
 import 'versions_menu.dart';
 
 /// Loads a song, then shows the practice screen.
@@ -140,13 +140,14 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
           ? Center(child: Text('Could not open this song:\n$_error', textAlign: TextAlign.center))
           : session == null
               ? const Center(child: CircularProgressIndicator())
-              : _PracticeBody(session: session, services: widget.services, fingers: _fingers),
+              : _PracticeBody(session: session, services: widget.services, fingers: _fingers, songId: widget.song.id),
     );
   }
 }
 
 class _PracticeBody extends StatelessWidget {
-  const _PracticeBody({required this.session, required this.services, required this.fingers});
+  const _PracticeBody({required this.session, required this.services, required this.fingers, required this.songId});
+  final String songId;
   final PracticeSession session;
   final AppServices services;
   final Map<int, int> fingers;
@@ -188,7 +189,7 @@ class _PracticeBody extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-            child: SizedBox(height: 36, child: BarMap(session: session)),
+            child: SizedBox(height: 36, child: TroubleBarStrip(session: session, progress: services.progress, songId: songId)),
           ),
         ]),
       ),
