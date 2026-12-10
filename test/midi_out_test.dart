@@ -1,3 +1,5 @@
+import 'package:flutter_midi_command/flutter_midi_command.dart';
+import 'package:flutter_midi_command/flutter_midi_command_messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_learn/input/keyboard_state.dart';
 import 'package:piano_learn/midi/midi_connection.dart';
@@ -19,6 +21,29 @@ void main() {
     out.noteOff(voice!);
     out.allOff();
     expect(synth.events, ['on 60 0.75', 'off 60', 'allOff']);
+  });
+
+  test('a note the piano sends back is dropped, but not your own press of the same key', () async {
+    SharedPreferences.setMockInitialValues({});
+    final kb = KeyboardState();
+    final midi = MidiConnection(kb, await SharedPreferences.getInstance());
+    final presses = <int>[];
+    kb.presses.listen(presses.add);
+    void arrives(int note, int velocity) => midi.onMessage(MidiDataReceivedEvent(
+        message: NoteOnMessage(note: note, velocity: velocity),
+        device: MidiDevice('id', 'piano', MidiDeviceType.serial, true),
+        transport: MidiTransport.native,
+        timestamp: 0));
+
+    midi.sendNote(60, 80);
+    arrives(60, 80); // the echo
+    expect(presses, isEmpty);
+
+    midi.sendNote(60, 80);
+    arrives(60, 52); // a finger on the same key, before the echo
+    expect(presses, [60]);
+    arrives(60, 80);
+    expect(presses, [60]);
   });
 }
 

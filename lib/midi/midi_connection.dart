@@ -94,7 +94,7 @@ class MidiConnection extends ChangeNotifier {
     // The BLE transport must be configured before reading the merged streams.
     _midi.configureBleTransport(UniversalBleMidiTransport());
     _subs.add(_midi.onMidiSetupChanged!.listen((_) => _refresh()));
-    _subs.add(_midi.onMidiDataReceived!.listen(_onMessage));
+    _subs.add(_midi.onMidiDataReceived!.listen(onMessage));
 
     try {
       await _midi.startBluetooth();
@@ -174,9 +174,9 @@ class MidiConnection extends ChangeNotifier {
 
   static const _outChannel = 0; // MIDI channel 1
 
-  /// Notes we sent recently (note -> ms), so an echo from the piano isn't
-  /// mistaken for a key press.
-  final Map<int, int> _sentAt = {};
+  /// Notes we sent recently (note -> ms and velocity), so an echo from the
+  /// piano isn't mistaken for a key press.
+  final Map<int, ({int at, int velocity})> _sent = {};
   final Set<int> _echoed = {}; // echoed note-ons dropped; drop their note-offs too
   final Stopwatch _clock = Stopwatch()..start();
   static const _echoWindowMs = 100;
@@ -189,7 +189,7 @@ class MidiConnection extends ChangeNotifier {
   /// Plays (velocity 1..127) or releases (velocity 0) a note on the connected
   /// keyboard. Fire and forget: failures are logged, never thrown.
   void sendNote(int note, int velocity) {
-    if (velocity > 0) _sentAt[note] = _clock.elapsedMilliseconds;
+    if (velocity > 0) _sent[note] = (at: _clock.elapsedMilliseconds, velocity: velocity);
     _send(velocity > 0
         ? NoteOnMessage(channel: _outChannel, note: note, velocity: velocity)
         : NoteOffMessage(channel: _outChannel, note: note));
@@ -208,9 +208,14 @@ class MidiConnection extends ChangeNotifier {
     }
   }
 
-  bool _isEcho(int note) {
-    final at = _sentAt.remove(note);
-    return at != null && _clock.elapsedMilliseconds - at < _echoWindowMs;
+  /// An echo comes back as loud as it was sent. The same key at another
+  /// loudness is a finger: playing along, your hand and the app's can meet on
+  /// a note, and that press must count.
+  bool _isEcho(int note, int velocity) {
+    final sent = _sent[note];
+    if (sent == null || sent.velocity != velocity) return false;
+    _sent.remove(note);
+    return _clock.elapsedMilliseconds - sent.at < _echoWindowMs;
   }
 
   Future<void> setRange(int low, int high) async {
@@ -310,12 +315,13 @@ class MidiConnection extends ChangeNotifier {
 
   var _pressTimes = PressTimes();
 
-  void _onMessage(MidiDataReceivedEvent e) {
+  @visibleForTesting
+  void onMessage(MidiDataReceivedEvent e) {
     // Bluetooth stamps each message with the keyboard's own time.
     final ago = e.transport == MidiTransport.ble ? _pressTimes.agoMicros(_clock.elapsedMicroseconds, e.timestamp) : 0;
     switch (e.message) {
       case NoteOnMessage(:final note, :final velocity) when velocity > 0:
-        if (_isEcho(note)) {
+        if (_isEcho(note, velocity)) {
           _echoed.add(note); // the piano repeating a note we sent, not a press
           _echoes.add(note);
           return;
