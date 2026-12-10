@@ -126,6 +126,55 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('the playhead runs from the press that starts a run, and keeps what a frame overshoots', (tester) async {
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: quarters(), keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: () => us);
+    final rate = 120 / 60 * ticksPerQuarter;
+    s.play(); // armed
+    kb.noteOn(60, 50);
+    us += 12000; // the first frame comes 12 ms after the press
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(s.tick.value, closeTo(0.012 * rate, 1e-6));
+    us += 16000;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(s.tick.value, closeTo(0.028 * rate, 1e-6));
+
+    s.seekTo(0);
+    s.play();
+    s.play(); // count in: a 4/4 bar at 120 bpm is 2 s
+    await tester.pump(const Duration(milliseconds: 30)); // first frame, straight after play
+    for (var i = 0; i < 67; i++) {
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    expect(s.state, SessionState.playing);
+    expect(s.tick.value, closeTo(0.01 * rate, 1e-6)); // 67 frames of 30 ms: 10 ms into the song
+
+    // A loop wrap keeps its overshoot too: 20 ms before the end, a 30 ms frame lands 10 ms in.
+    final nearEnd = s.score.length - 0.02 * rate;
+    s
+      ..setMode(PracticeMode.listen)
+      ..setLoop(on: true)
+      ..seekTo(nearEnd)
+      ..play();
+    await tester.pump(const Duration(milliseconds: 30)); // first frame
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(s.tick.value, closeTo(0.01 * rate, 1e-6));
+    // Tempo mode wraps into its count-in (2 s long, ending at tick 0).
+    s
+      ..setMode(PracticeMode.tempo)
+      ..seekTo(nearEnd)
+      ..play()
+      ..play();
+    await tester.pump(const Duration(milliseconds: 30)); // first frame
+    for (var i = 0; i < 68; i++) {
+      await tester.pump(const Duration(milliseconds: 30)); // count-in (10 ms over), then 30 ms: 20 ms past the end
+    }
+    expect(s.state, SessionState.countIn);
+    expect(s.tick.value, closeTo((0.02 - 2) * rate, 1e-6));
+    s.dispose();
+  });
+
   testWidgets('muted input (settings open) neither starts nor scores a run', (tester) async {
     final kb = KeyboardState();
     final s = PracticeSession(score: quarters(), keyboard: kb, metronome: Metronome(), vsync: const TestVSync());

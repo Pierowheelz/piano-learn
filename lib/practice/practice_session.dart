@@ -111,7 +111,10 @@ class PracticeSession extends ChangeNotifier {
   // A monotonic clock, so a key press is timed against when it happened rather
   // than against the playhead of the last frame (up to ~16 ms stale).
   final int Function() _clockMicros;
-  int _tickAtMicros = 0; // clock time of the last frame's playhead update
+
+  // Clock time [tick] describes. Set when a run starts, then moved on by the
+  // time between frames, so the pair always names one moment.
+  int _tickAtMicros = 0;
 
   int get clockMicros => _clockMicros();
 
@@ -498,20 +501,24 @@ class PracticeSession extends ChangeNotifier {
   void _onFrame(Duration elapsed) {
     final last = _lastFrame;
     _lastFrame = elapsed;
-    _tickAtMicros = _clockMicros();
-    if (last == null) return;
-    final dt = math.min(0.1, (elapsed - last).inMicroseconds / 1e6);
+    // A run's first frame covers the time since it started (your first note,
+    // or play), so the playhead isn't left a frame behind you.
+    final frameMicros = last == null ? math.max(0, _clockMicros() - _tickAtMicros) : (elapsed - last).inMicroseconds;
+    _tickAtMicros += frameMicros;
+    final dt = math.min(0.1, frameMicros / 1e6);
     final rate = _ticksPerSecond;
 
     if (state == SessionState.countIn) {
       final before = (_countInPos / _countInBeat).floor();
       _countInPos += dt * rate;
       final after = (_countInPos / _countInBeat).floor();
-      tick.value = _countInTarget - _countInLength + math.min(_countInPos, _countInLength);
+      // Past the end, the frame's overshoot carries on into the song.
+      tick.value = _countInTarget - _countInLength + _countInPos;
       if (_countInPos >= _countInLength) {
         state = SessionState.playing;
         countInBeatsLeft = 0;
         _clickBeats(tick.value); // downbeat
+        _sound(tick.value); // notes the overshoot has already reached
         notifyListeners();
       } else if (after != before) {
         countInBeatsLeft = math.max(0, ((_countInBar - _countInPos) / _countInBeat).ceil());
@@ -538,8 +545,19 @@ class PracticeSession extends ChangeNotifier {
         // Looping the whole piece: each pass is a finished run (scales open this way).
         final whole = loopStart == 0 && loopEnd == score.measures.length - 1;
         if (whole && mode != PracticeMode.listen && stats.total > 0) onFinished?.call(accuracy);
+        // Seconds this frame ran past the end: the next pass starts that far in.
+        // (Nothing to carry if the loop was shortened to behind the playhead.)
+        final over = tick.value < end ? (t - end) / rate : 0.0;
         _resetFrom(rangeStartTick.toDouble());
-        if (mode == PracticeMode.tempo) _beginCountIn();
+        if (mode == PracticeMode.tempo) {
+          _beginCountIn();
+          _countInPos = over * _ticksPerSecond;
+          tick.value += _countInPos;
+        } else if (mode == PracticeMode.listen && over > 0) {
+          tick.value += over * _ticksPerSecond; // wait mode stays on its first note
+          _clickBeats(tick.value);
+          _sound(tick.value);
+        }
         notifyListeners();
       } else {
         tick.value = end;
@@ -637,7 +655,7 @@ class PracticeSession extends ChangeNotifier {
     final now = _clockMicros(); // when the press arrived, before any of the work below
     // Where the playhead really was at this press (timing feedback only).
     final pressTick = running
-        ? tick.value + math.min(0.1, (_clockMicros() - _tickAtMicros) / 1e6) * _ticksPerSecond
+        ? tick.value + ((now - _tickAtMicros) / 1e6).clamp(0.0, 0.1) * _ticksPerSecond
         : null; // armed: this press starts the run, so it is on time by definition
     if (state == SessionState.armed) {
       // Tempo mode starts right at the first expected note.
@@ -650,7 +668,7 @@ class PracticeSession extends ChangeNotifier {
       state = SessionState.playing;
       _clickBeats(tick.value); // click with the note, not a frame later
       _lastFrame = null;
-      _tickAtMicros = _clockMicros();
+      _tickAtMicros = now; // the playhead runs from this press, not from the next frame
       if (!_ticker.isActive) _ticker.start();
     }
     if (state == SessionState.stopped) {
