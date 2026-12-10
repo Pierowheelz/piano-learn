@@ -355,132 +355,44 @@ class _PracticeBody extends StatelessWidget {
   }
 }
 
-class _Toolbar extends StatelessWidget {
+class _Toolbar extends StatefulWidget {
   const _Toolbar({required this.session, required this.services});
   final PracticeSession session;
   final AppServices services;
 
   @override
+  State<_Toolbar> createState() => _ToolbarState();
+}
+
+class _ToolbarState extends State<_Toolbar> {
+  // The session reports every key press, and building all the buttons again
+  // for each one is wasted work while playing. Flutter skips a child that is
+  // the very same widget object as before (like a memoised React element), so
+  // the buttons are kept until something they show changes.
+  Object? _showing;
+  Widget? _buttons;
+
+  @override
   Widget build(BuildContext context) {
+    final s = widget.session, services = widget.services;
     return ListenableBuilder(
-      listenable: session,
+      listenable: s,
       builder: (context, _) {
-        final s = session;
         final stats = s.stats;
         const gap = SizedBox(width: 12);
-        final bpm = s.currentBpm;
+        final showing = (
+          s, services, s.state, s.mode, s.speed, s.customSpeed, s.hands, s.playAlong, s.chordMode, //
+          s.hasChords, s.metronomeOn, s.loopOn, s.loopStart, s.loopEnd, s.currentBpm,
+        );
+        if (showing != _showing) {
+          _showing = showing;
+          _buttons = _ToolbarButtons(session: s, services: services);
+        }
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(children: [
-            IconButton.filled(
-              iconSize: 30,
-              tooltip: s.running
-                  ? 'Pause (Space)'
-                  : s.state == SessionState.armed
-                      ? 'Count in (Space)'
-                      : 'Play (Space)',
-              icon: Icon(s.running
-                  ? Icons.pause
-                  : s.state == SessionState.armed
-                      ? Icons.timer_outlined
-                      : Icons.play_arrow),
-              onPressed: s.togglePlay,
-            ),
-            IconButton(tooltip: 'Back to start', icon: const Icon(Icons.replay), onPressed: s.restart),
-            gap,
-            SegmentedButton<PracticeMode>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: PracticeMode.tempo, icon: Icon(Icons.speed), label: Text('Tempo')),
-                ButtonSegment(value: PracticeMode.wait, icon: Icon(Icons.hourglass_bottom), label: Text('Wait')),
-                ButtonSegment(
-                  value: PracticeMode.listen,
-                  icon: Tooltip(message: 'Hear the song played for you', child: Icon(Icons.headphones)),
-                  label: Text('Listen'),
-                ),
-              ],
-              selected: {s.mode},
-              onSelectionChanged: (v) => s.setMode(v.first),
-            ),
-            gap,
-            _Menu<double>(
-              icon: Icons.slow_motion_video,
-              label: '${(s.speed * 100).round()}%',
-              tooltip: 'Speed',
-              value: s.customSpeed ? _customSpeed : s.speed,
-              items: {0.25: '25%', 0.5: '50%', 0.75: '75%', 0.9: '90%', 1.0: '100%', _customSpeed: 'Custom…'},
-              onSelected: (v) => v == _customSpeed ? s.setSpeed(s.speed, custom: true) : s.setSpeed(v),
-            ),
-            if (s.customSpeed) ...[
-              const SizedBox(width: 8),
-              // Follows the playhead, so it keeps up with tempo changes while playing.
-              ValueListenableBuilder(
-                valueListenable: s.tick,
-                builder: (_, _, _) => _BpmField(bpm: s.currentBpm, onSubmitted: s.setBpm),
-              ),
-            ],
-            if (s.score.staffCount == 2) ...[
-              gap,
-              _Menu<Hands>(
-                icon: Icons.back_hand_outlined,
-                label: switch (s.hands) { Hands.both => 'Both hands', Hands.left => 'Left hand', Hands.right => 'Right hand' },
-                tooltip: 'Hands',
-                value: s.hands,
-                items: const {Hands.both: 'Both hands', Hands.right: 'Right hand only', Hands.left: 'Left hand only'},
-                onSelected: s.setHands,
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                avatar: const Icon(Icons.piano_outlined),
-                label: const Text('Play along'),
-                tooltip: s.canPlayAlong
-                    ? 'The app plays the other hand while you practise this one'
-                    : s.mode == PracticeMode.listen
-                        ? 'Play along works in Tempo and Wait modes'
-                        : 'Pick one hand to have the app play the other',
-                selected: s.playAlong && s.canPlayAlong,
-                onSelected: s.canPlayAlong
-                    ? (on) {
-                        s.setPlayAlong(on);
-                        services.playAlong = on;
-                      }
-                    : null,
-              ),
-            ],
-            if (s.hasChords) ...[
-              const SizedBox(width: 8),
-              FilterChip(
-                avatar: const Icon(Icons.queue_music),
-                label: const Text('Chords'),
-                tooltip: s.hands == Hands.right && s.score.staffCount == 2
-                    ? 'Chord practice is for the left hand: pick Both hands or Left hand'
-                    : 'Left hand: play any voicing of the chord symbols instead of the written notes',
-                selected: s.chordMode,
-                onSelected: (on) {
-                  s.setChordMode(on);
-                  services.chordMode = on;
-                },
-              ),
-            ],
-            gap,
-            FilterChip(
-              avatar: const Icon(Icons.timer_outlined),
-              label: Text('$bpm bpm'),
-              tooltip: 'Metronome',
-              selected: s.metronomeOn,
-              onSelected: s.setMetronome,
-            ),
-            gap,
-            FilterChip(
-              avatar: const Icon(Icons.repeat),
-              label: Text(s.loopOn
-                  ? 'Bars ${s.score.measures[s.loopStart].number}–${s.score.measures[s.loopEnd].number}'
-                  : 'Loop'),
-              tooltip: 'Repeat a section (drag the handles on the bar strip)',
-              selected: s.loopOn,
-              onSelected: (on) => s.setLoop(on: on),
-            ),
+            _buttons!,
             if (s.mode != PracticeMode.listen) ...[
               const SizedBox(width: 24),
               Text('✓ ${stats.hit}', style: TextStyle(fontSize: 18, color: Colors.green.shade500)),
@@ -493,6 +405,130 @@ class _Toolbar extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// The toolbar's buttons: everything but the note counts.
+class _ToolbarButtons extends StatelessWidget {
+  const _ToolbarButtons({required this.session, required this.services});
+  final PracticeSession session;
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = session;
+    const gap = SizedBox(width: 12);
+    final bpm = s.currentBpm;
+    return Row(children: [
+      IconButton.filled(
+        iconSize: 30,
+        tooltip: s.running
+            ? 'Pause (Space)'
+            : s.state == SessionState.armed
+                ? 'Count in (Space)'
+                : 'Play (Space)',
+        icon: Icon(s.running
+            ? Icons.pause
+            : s.state == SessionState.armed
+                ? Icons.timer_outlined
+                : Icons.play_arrow),
+        onPressed: s.togglePlay,
+      ),
+      IconButton(tooltip: 'Back to start', icon: const Icon(Icons.replay), onPressed: s.restart),
+      gap,
+      SegmentedButton<PracticeMode>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: PracticeMode.tempo, icon: Icon(Icons.speed), label: Text('Tempo')),
+          ButtonSegment(value: PracticeMode.wait, icon: Icon(Icons.hourglass_bottom), label: Text('Wait')),
+          ButtonSegment(
+            value: PracticeMode.listen,
+            icon: Tooltip(message: 'Hear the song played for you', child: Icon(Icons.headphones)),
+            label: Text('Listen'),
+          ),
+        ],
+        selected: {s.mode},
+        onSelectionChanged: (v) => s.setMode(v.first),
+      ),
+      gap,
+      _Menu<double>(
+        icon: Icons.slow_motion_video,
+        label: '${(s.speed * 100).round()}%',
+        tooltip: 'Speed',
+        value: s.customSpeed ? _customSpeed : s.speed,
+        items: {0.25: '25%', 0.5: '50%', 0.75: '75%', 0.9: '90%', 1.0: '100%', _customSpeed: 'Custom…'},
+        onSelected: (v) => v == _customSpeed ? s.setSpeed(s.speed, custom: true) : s.setSpeed(v),
+      ),
+      if (s.customSpeed) ...[
+        const SizedBox(width: 8),
+        // Follows the playhead, so it keeps up with tempo changes while playing.
+        ValueListenableBuilder(
+          valueListenable: s.tick,
+          builder: (_, _, _) => _BpmField(bpm: s.currentBpm, onSubmitted: s.setBpm),
+        ),
+      ],
+      if (s.score.staffCount == 2) ...[
+        gap,
+        _Menu<Hands>(
+          icon: Icons.back_hand_outlined,
+          label: switch (s.hands) { Hands.both => 'Both hands', Hands.left => 'Left hand', Hands.right => 'Right hand' },
+          tooltip: 'Hands',
+          value: s.hands,
+          items: const {Hands.both: 'Both hands', Hands.right: 'Right hand only', Hands.left: 'Left hand only'},
+          onSelected: s.setHands,
+        ),
+        const SizedBox(width: 8),
+        FilterChip(
+          avatar: const Icon(Icons.piano_outlined),
+          label: const Text('Play along'),
+          tooltip: s.canPlayAlong
+              ? 'The app plays the other hand while you practise this one'
+              : s.mode == PracticeMode.listen
+                  ? 'Play along works in Tempo and Wait modes'
+                  : 'Pick one hand to have the app play the other',
+          selected: s.playAlong && s.canPlayAlong,
+          onSelected: s.canPlayAlong
+              ? (on) {
+                  s.setPlayAlong(on);
+                  services.playAlong = on;
+                }
+              : null,
+        ),
+      ],
+      if (s.hasChords) ...[
+        const SizedBox(width: 8),
+        FilterChip(
+          avatar: const Icon(Icons.queue_music),
+          label: const Text('Chords'),
+          tooltip: s.hands == Hands.right && s.score.staffCount == 2
+              ? 'Chord practice is for the left hand: pick Both hands or Left hand'
+              : 'Left hand: play any voicing of the chord symbols instead of the written notes',
+          selected: s.chordMode,
+          onSelected: (on) {
+            s.setChordMode(on);
+            services.chordMode = on;
+          },
+        ),
+      ],
+      gap,
+      FilterChip(
+        avatar: const Icon(Icons.timer_outlined),
+        label: Text('$bpm bpm'),
+        tooltip: 'Metronome',
+        selected: s.metronomeOn,
+        onSelected: s.setMetronome,
+      ),
+      gap,
+      FilterChip(
+        avatar: const Icon(Icons.repeat),
+        label: Text(s.loopOn
+            ? 'Bars ${s.score.measures[s.loopStart].number}–${s.score.measures[s.loopEnd].number}'
+            : 'Loop'),
+        tooltip: 'Repeat a section (drag the handles on the bar strip)',
+        selected: s.loopOn,
+        onSelected: (on) => s.setLoop(on: on),
+      ),
+    ]);
   }
 }
 

@@ -65,12 +65,14 @@ class _BarMapState extends State<BarMap> {
           }
         },
         onHorizontalDragEnd: (_) => _dragging = null,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([s, s.tick]),
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: inset),
-            child: CustomPaint(size: Size(w, c.maxHeight), painter: _BarMapPainter(s, scheme, widget.trouble)),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: inset),
+          // Two layers: the bars change when a note is played, the playhead on
+          // every frame. Neither repaints the rest of the page.
+          child: Stack(fit: StackFit.expand, children: [
+            RepaintBoundary(child: CustomPaint(painter: _BarMapPainter(s, scheme, widget.trouble))),
+            RepaintBoundary(child: CustomPaint(painter: _PlayheadPainter(s, scheme.primary))),
+          ]),
         ),
       );
     });
@@ -78,7 +80,7 @@ class _BarMapState extends State<BarMap> {
 }
 
 class _BarMapPainter extends CustomPainter {
-  _BarMapPainter(this.s, this.scheme, this.trouble);
+  _BarMapPainter(this.s, this.scheme, this.trouble) : super(repaint: s);
   final PracticeSession s;
   final ColorScheme scheme;
   final List<double>? trouble;
@@ -102,7 +104,6 @@ class _BarMapPainter extends CustomPainter {
         default:
       }
     }
-    final current = s.score.measureAt(s.tick.value.floor().clamp(0, s.score.length));
     // Trouble from earlier runs: a warm tint on bars not yet played this run,
     // and a thin line above every troubled bar that stays once it's played.
     final trouble = this.trouble?.length == count ? this.trouble : null;
@@ -121,15 +122,6 @@ class _BarMapPainter extends CustomPainter {
           Paint()..color = warm.withValues(alpha: 0.35 + 0.65 * level),
         );
       }
-      if (i == current) {
-        canvas.drawRect(
-          r.inflate(1),
-          Paint()
-            ..color = scheme.primary
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2,
-        );
-      }
     }
 
     // Loop region and handles, only while repeating.
@@ -143,16 +135,32 @@ class _BarMapPainter extends CustomPainter {
         );
       }
     }
-
-    // Playhead.
-    final m = s.score.measures[current];
-    final frac = ((s.tick.value - m.start) / m.length).clamp(0.0, 1.0);
-    final px = (current + frac) * bw;
-    canvas.drawLine(Offset(px, 0), Offset(px, size.height), Paint()
-      ..color = scheme.primary
-      ..strokeWidth = 2);
   }
 
   @override
-  bool shouldRepaint(_BarMapPainter old) => true;
+  bool shouldRepaint(_BarMapPainter old) => old.s != s || old.scheme != scheme || old.trouble != trouble;
+}
+
+/// The playhead and the outline of the bar it is in.
+class _PlayheadPainter extends CustomPainter {
+  _PlayheadPainter(this.s, this.color) : super(repaint: s.tick);
+  final PracticeSession s;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bw = size.width / s.score.measures.length;
+    final current = s.score.measureAt(s.tick.value.floor().clamp(0, s.score.length));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRect(Rect.fromLTRB(current * bw - 0.5, size.height * 0.25 - 1, (current + 1) * bw + 0.5, size.height * 0.9 + 1), paint);
+    final m = s.score.measures[current];
+    final px = (current + ((s.tick.value - m.start) / m.length).clamp(0.0, 1.0)) * bw;
+    canvas.drawLine(Offset(px, 0), Offset(px, size.height), paint);
+  }
+
+  @override
+  bool shouldRepaint(_PlayheadPainter old) => old.s != s || old.color != color;
 }

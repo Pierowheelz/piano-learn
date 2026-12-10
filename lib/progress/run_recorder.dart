@@ -68,6 +68,8 @@ class RunRecorder {
   late DateTime _mark; // when [_played] was last brought up to date
   bool _playing = false; // session state at [_mark]
 
+  late final _byId = {for (final n in session.score.notes) n.id: n};
+
   _Snap _snap() {
     final s = session, stats = s.stats;
     final section = s.loopOn && (s.loopStart > 0 || s.loopEnd < s.score.measures.length - 1);
@@ -96,14 +98,13 @@ class RunRecorder {
       barErrors[bar]++;
       barJudged[bar]++;
     }
-    final byId = {for (final n in s.score.notes) n.id: n};
     return (
       barErrors: barErrors,
       barJudged: barJudged,
       // Same notes as the hit count: chosen hands, inside the play range.
       hits: {
         for (final h in s.performance.values)
-          if (s.counts(byId[h.id]!) && h.onset >= s.rangeStartTick && h.onset < s.rangeEndTick)
+          if (s.counts(_byId[h.id]!) && h.onset >= s.rangeStartTick && h.onset < s.rangeEndTick)
             h.id: h,
       },
       mode: s.mode,
