@@ -132,14 +132,24 @@ class ProgressStore extends ChangeNotifier {
   }
 
   Future<void> _saving = Future.value();
+  Future<void>? _queued; // a write that hasn't read the data yet, so it will include any change made now
 
-  /// One write at a time, as in SongLibrary. A failed write is only logged.
+  /// One write at a time, as in SongLibrary, and one write for changes made
+  /// together (a finished run saves its record and the practice time). A
+  /// failed write is only logged.
+  ///
+  /// Turning the whole history into JSON takes a few ms once there are many
+  /// runs, and a run ends on a frame that is also starting the next pass. So
+  /// that waits for a timer (like setTimeout 0 in JS), which lets the frame be
+  /// drawn first.
   Future<void> _save() {
     final file = _file;
     if (file == null) return Future.value(); // not loaded yet: load() merges and saves
-    final json = jsonEncode(toJson());
-    return _saving = _saving
-        .then((_) => file.writeAsString(json))
+    return _queued ??= _saving = _saving
+        .then((_) => Future(() {
+              _queued = null;
+              return file.writeAsString(jsonEncode(toJson()));
+            }))
         .then((_) {}, onError: (Object e) => debugPrint('Progress save failed: $e'));
   }
 }

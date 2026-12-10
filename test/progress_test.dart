@@ -119,6 +119,21 @@ void main() {
       expect(fourth.practiceDays, {'2026-12-09': 180000});
     });
 
+    test('changes made together are saved by one write, later ones by another', () async {
+      final store = ProgressStore();
+      await store.load(dir: dir);
+      final a = store.addRun('a', run()), b = store.addRun('b', run());
+      expect(identical(a, b), isTrue);
+      await a;
+      expect(File('${dir.path}/progress.json').readAsStringSync(), allOf(contains('"a"'), contains('"b"')));
+      final c = store.addRun('c', run());
+      expect(identical(a, c), isFalse);
+      await c;
+      final again = ProgressStore();
+      await again.load(dir: dir);
+      expect([for (final id in ['a', 'b', 'c']) again.runsFor(id).length], [1, 1, 1]);
+    });
+
     test('migration skips songs that were never finished', () {
       expect(migrateLegacyBests({'a': 0.8, 'b': null}), {'a': 0.8});
     });
