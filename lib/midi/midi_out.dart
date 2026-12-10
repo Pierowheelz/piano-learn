@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../practice/note_output.dart';
 import 'midi_connection.dart';
 
@@ -25,12 +27,21 @@ class MidiOut implements NoteOutput {
   }
 
   @override
-  Object? noteOn(int note, {double velocity = 1}) {
-    if (!_usePiano) return fallback.noteOn(note, velocity: velocity);
-    midi.sendNote(note, (velocity * fullVelocity).round().clamp(1, 127));
-    _held.update(note, (n) => n + 1, ifAbsent: () => 1);
-    _sentSinceAllOff = true;
-    return _PianoVoice(note);
+  Object? noteOn(int note, {double velocity = 1, double delay = 0}) {
+    if (!_usePiano) return fallback.noteOn(note, velocity: velocity, delay: delay);
+    final voice = _PianoVoice(note);
+    void send() {
+      midi.sendNote(note, (velocity * fullVelocity).round().clamp(1, 127));
+      _held.update(note, (n) => n + 1, ifAbsent: () => 1);
+      _sentSinceAllOff = true;
+    }
+
+    if (delay > 0) {
+      voice.pending = Timer(Duration(microseconds: (delay * 1e6).round()), send);
+    } else {
+      send();
+    }
+    return voice;
   }
 
   /// Each voice remembers where it went, so flipping the setting (or losing
@@ -38,6 +49,7 @@ class MidiOut implements NoteOutput {
   @override
   void noteOff(Object voice) {
     if (voice is! _PianoVoice) return fallback.noteOff(voice);
+    if (voice.pending?.isActive ?? false) return voice.pending!.cancel(); // let go before it was sent
     final left = (_held[voice.note] ?? 1) - 1;
     if (left > 0) {
       _held[voice.note] = left; // two voices share this key; wait for the last
@@ -61,6 +73,7 @@ class MidiOut implements NoteOutput {
 }
 
 class _PianoVoice {
-  const _PianoVoice(this.note);
+  _PianoVoice(this.note);
   final int note;
+  Timer? pending; // a delayed note-on still to be sent
 }

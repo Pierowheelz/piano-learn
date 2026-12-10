@@ -30,7 +30,7 @@ class _Recorder implements NoteOutput {
   Future<void> prepare(Iterable<int> midis) async => prepared.addAll(midis);
 
   @override
-  Object? noteOn(int midi, {double velocity = 1}) {
+  Object? noteOn(int midi, {double velocity = 1, double delay = 0}) {
     events.add('on $midi $velocity');
     return midi;
   }

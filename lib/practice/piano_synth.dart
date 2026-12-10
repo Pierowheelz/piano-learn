@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -14,6 +15,8 @@ class PianoSynth implements NoteOutput {
   final Set<int> _requested = {};
   Future<void> _pending = Future.value();
   double volume = 0.45; // chords add up; keep headroom
+  final _clock = Stopwatch()..start();
+  final Map<SoundHandle, int> _startsAt = {}; // delayed voices: when they begin, in microseconds on [_clock]
 
   /// Renders these MIDI notes ahead of time so playback starts cleanly.
   /// Completes once they, and anything still loading from earlier calls, are ready.
@@ -42,17 +45,24 @@ class PianoSynth implements NoteOutput {
 
   /// Starts a note. Returns a handle for [noteOff], or null if it isn't ready.
   @override
-  SoundHandle? noteOn(int midi, {double velocity = 1}) {
+  SoundHandle? noteOn(int midi, {double velocity = 1, double delay = 0}) {
     final source = _sources[midi];
     if (source == null) {
       prepare([midi]);
       return null;
     }
-    return SoLoud.instance.play(source, volume: volume * velocity);
+    final handle = playIn(source, delay, volume: volume * velocity);
+    if (delay > 0) _startsAt[handle] = _clock.elapsedMicroseconds + (delay * 1e6).round();
+    return handle;
   }
 
   @override
-  void noteOff(Object voice) => release(voice as SoundHandle);
+  void noteOff(Object voice) {
+    final handle = voice as SoundHandle;
+    final startsAt = _startsAt.remove(handle);
+    if (startsAt == null || startsAt <= _clock.elapsedMicroseconds) return release(handle);
+    if (SoLoud.instance.isInitialized) unawaited(SoLoud.instance.stop(handle)); // not begun yet: it never sounds
+  }
 
   @override
   void allOff() {} // the session releases every voice it started

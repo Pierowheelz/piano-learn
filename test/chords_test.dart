@@ -410,7 +410,7 @@ class _Sound implements NoteOutput {
   Future<void> prepare(Iterable<int> midis) => Future.value();
 
   @override
-  Object? noteOn(int midi, {double velocity = 1}) {
+  Object? noteOn(int midi, {double velocity = 1, double delay = 0}) {
     events.add('on $midi');
     return midi;
   }

@@ -86,15 +86,17 @@ class PracticeSession extends ChangeNotifier {
   final Map<int, NoteState> _states = {};
   Duration? _lastFrame;
   double _countInPos = 0, _countInLength = 0, _countInBeat = 0, _countInTarget = 0, _countInBar = 0;
+  int _countInClicks = 0; // count-in beats clicked so far, after the one it opens with
   double _clickedUpTo = -1;
   int _missIdx = 0; // tempo mode: next note to check for a miss
   int _waitIdx = 0; // wait mode: first note of the group we're waiting for
   int _soundIdx = 0; // next note the app may sound (advances in every mode)
   final Map<int, int> _soundEnd = {}; // tie root id -> tick its sound ends
-  final List<({double end, Object voice})> _voices = [];
+  final List<({double end, Object voice, int index})> _voices = []; // index: of its note in [_playable]
   bool _soundReady = false;
 
   static const _earlySeconds = 0.22, _lateSeconds = 0.28;
+  static const _aheadSeconds = 0.1; // how far ahead of the playhead sounds are started (see [_ahead])
 
   // Wait mode: a press for the next chord this soon after the last one was
   // completed is a finger catching two keys, not the next note. The window is
@@ -222,8 +224,7 @@ class PracticeSession extends ChangeNotifier {
           _advanceWait();
           final onset = score.chords[i].tick;
           if (onset > tick.value) {
-            tick.value = onset.toDouble(); // follow the player
-            _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
+            _followTo(onset);
             _soundIdx = math.max(_soundIdx, _firstFrom(tick.value));
           }
           if (_waitTarget() != onset) _sound(onset + 1.0); // the app's notes at this change join in
@@ -307,11 +308,12 @@ class PracticeSession extends ChangeNotifier {
   }
 
   // Count-in runs at the tempo of the start position, not of the bar it sweeps.
-  double get _ticksPerSecond =>
-      score.tempoAt(math.max(0, (state == SessionState.countIn ? _countInTarget : tick.value).floor())) /
-      60 *
-      ticksPerQuarter *
-      speed;
+  double get _ticksPerSecond => _rateAt(state == SessionState.countIn ? _countInTarget : tick.value);
+
+  double _rateAt(double t) => score.tempoAt(math.max(0, t.floor())) / 60 * ticksPerQuarter * speed;
+
+  // Seconds since the frame [tick] was set by.
+  double get _sinceFrame => ((_clockMicros() - _tickAtMicros) / 1e6).clamp(0.0, 0.1);
 
   // --- Controls -----------------------------------------------------------
 
@@ -345,6 +347,7 @@ class PracticeSession extends ChangeNotifier {
     if (state == SessionState.armed) state = SessionState.stopped;
     if (!running) return;
     _releaseAll();
+    metronome.cancel();
     if (state == SessionState.countIn) tick.value = _countInTarget;
     state = SessionState.stopped;
     _ticker.stop();
@@ -483,17 +486,18 @@ class PracticeSession extends ChangeNotifier {
     return k < 0 ? _targets.length : k;
   }
 
-  void _beginCountIn() {
+  void _beginCountIn({bool click = true}) {
     final m = score.measures[score.measureAt(tick.value.floor())];
     _countInBeat = m.beatTicks.toDouble();
     _countInBar = m.countInTicks.toDouble();
     // A pickup bar is drawn full width: count a bar, then its empty beats.
     _countInLength = _countInBar + (m.index == 0 && tick.value == 0 ? score.pickupGap : 0);
     _countInPos = 0;
+    _countInClicks = 0;
     countInBeatsLeft = (_countInBar / _countInBeat).round();
     state = SessionState.countIn;
     _startedOnNote = false;
-    if (metronomeOn) metronome.click(accent: true);
+    if (click && metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
     // The cursor sweeps the bar before the start (or the empty lead-in bar).
     _countInTarget = tick.value;
@@ -519,14 +523,12 @@ class PracticeSession extends ChangeNotifier {
       if (_countInPos >= _countInLength) {
         state = SessionState.playing;
         countInBeatsLeft = 0;
-        _clickBeats(tick.value); // downbeat
-        _sound(tick.value); // notes the overshoot has already reached
         notifyListeners();
       } else if (after != before) {
         countInBeatsLeft = math.max(0, ((_countInBar - _countInPos) / _countInBeat).ceil());
-        if (metronomeOn) metronome.click(accent: after * _countInBeat == _countInBar);
         notifyListeners();
       }
+      _ahead(tick.value);
       return;
     }
     if (state != SessionState.playing) return;
@@ -538,9 +540,8 @@ class PracticeSession extends ChangeNotifier {
       if (target != null && t >= target) t = target;
     }
     final end = rangeEndTick.toDouble();
-    _sound(math.min(t, end));
     if (t >= end) {
-      _clickBeats(end - 0.5);
+      _ahead(end);
       if (mode == PracticeMode.tempo) _checkMisses(end + _lateSeconds * rate);
       _releaseAll();
       if (loopOn) {
@@ -552,13 +553,12 @@ class PracticeSession extends ChangeNotifier {
         final over = tick.value < end ? (t - end) / rate : 0.0;
         _resetFrom(rangeStartTick.toDouble());
         if (mode == PracticeMode.tempo) {
-          _beginCountIn();
+          _beginCountIn(click: false); // [_ahead] clicked it, on time
           _countInPos = over * _ticksPerSecond;
           tick.value += _countInPos;
-        } else if (mode == PracticeMode.listen && over > 0) {
+        } else if (mode == PracticeMode.listen) {
           tick.value += over * _ticksPerSecond; // wait mode stays on its first note
-          _clickBeats(tick.value);
-          _sound(tick.value);
+          _ahead(tick.value);
         }
         notifyListeners();
       } else {
@@ -567,17 +567,53 @@ class PracticeSession extends ChangeNotifier {
       }
       return;
     }
-    _clickBeats(t);
+    _ahead(t);
     tick.value = t;
     if (mode == PracticeMode.tempo) _checkMisses(t);
   }
 
-  void _clickBeats(double upTo) {
+  /// Starts the clicks and notes the playhead (at [t] this frame) meets in
+  /// the next [_aheadSeconds], each timed for the moment it gets there.
+  /// Started only as a frame reaches them, they would come out up to a frame
+  /// late, and unevenly.
+  void _ahead(double t) {
+    final from = state == SessionState.countIn ? _countInTarget : t;
+    final rate = _rateAt(from), since = _sinceFrame;
+    double wait(double pos) => math.max(0.0, (pos - t) / rate - since);
+    final end = rangeEndTick.toDouble();
+    var upTo = math.min(t + _aheadSeconds * rate, end);
+    // Not past a tempo change: beyond it the playhead moves at another rate.
+    final change = score.tempos.where((c) => c.tick > from).firstOrNull;
+    if (change != null) upTo = math.min(upTo, change.tick + 0.5);
+    // Wait mode: nor past the next note you owe, where the playhead stops.
+    if (mode == PracticeMode.wait) upTo = math.min(upTo, _waitTarget() ?? upTo);
+
+    if (state == SessionState.countIn) {
+      final start = _countInTarget - _countInLength;
+      while (true) {
+        final at = start + (_countInClicks + 1) * _countInBeat;
+        if (at >= _countInTarget || at > upTo) break;
+        _countInClicks++;
+        if (metronomeOn) metronome.click(accent: _countInClicks * _countInBeat == _countInBar, delay: wait(at));
+      }
+    }
+    _clickBeats(math.min(upTo, end - 0.5), wait);
+    if (loopOn && mode == PracticeMode.tempo && upTo >= end && _clickedUpTo < end) {
+      _clickedUpTo = end; // the click that opens the next pass's count-in
+      if (metronomeOn) metronome.click(accent: true, delay: wait(end));
+    }
+    _sound(upTo, now: math.min(t, end), wait: wait);
+  }
+
+  /// Clicks the beats up to [upTo], each in [wait] seconds (at once if not given).
+  void _clickBeats(double upTo, [double Function(double pos)? wait]) {
     while (true) {
       final next = _nextBeatAfter(_clickedUpTo);
       if (next == null || next > upTo) return;
       _clickedUpTo = next;
-      if (metronomeOn) metronome.click(accent: score.barOrigin(score.measureAt(next.floor())) == next);
+      if (metronomeOn) {
+        metronome.click(accent: score.barOrigin(score.measureAt(next.floor())) == next, delay: wait?.call(next) ?? 0);
+      }
     }
   }
 
@@ -728,8 +764,7 @@ class PracticeSession extends ChangeNotifier {
           _waitDoneOnset = match.onset;
         }
         if (match.onset > tick.value) {
-          tick.value = match.onset.toDouble(); // follow the player
-          _clickedUpTo = math.max(_clickedUpTo, tick.value - 0.5);
+          _followTo(match.onset);
           // Played ahead: skip the other hand's notes in between rather than
           // sounding them all at once.
           _soundIdx = math.max(_soundIdx, _firstFrom(tick.value));
@@ -767,28 +802,61 @@ class PracticeSession extends ChangeNotifier {
   }
 
   /// Starts the notes the app plays itself (see [_sounds]) whose onset is
-  /// before [upTo], and lets go of the ones that have ended. Called every
-  /// frame in every mode so [_soundIdx] keeps up even when nothing sounds.
-  void _sound(double upTo) {
+  /// before [upTo], each in [wait] seconds (at once if not given), and lets go
+  /// of the ones that have ended by [now] (by [upTo] if not given). Called
+  /// every frame in every mode so [_soundIdx] keeps up even when nothing sounds.
+  void _sound(double upTo, {double? now, double Function(double pos)? wait}) {
     final sound = this.sound;
+    final ended = now ?? upTo;
     _voices.removeWhere((v) {
-      if (v.end > upTo) return false;
+      if (v.end > ended) return false;
       sound?.noteOff(v.voice);
       return true;
     });
     while (_soundIdx < _playable.length && _playable[_soundIdx].onset < upTo) {
       final n = _playable[_soundIdx++];
       if (sound == null || !_sounds(n)) continue;
-      final voice = sound.noteOn(n.midi, velocity: n.staff == 0 ? 1 : 0.75); // melody on top
-      if (voice != null) _voices.add((end: (_soundEnd[n.id] ?? n.end).toDouble(), voice: voice));
+      final voice = sound.noteOn(
+        n.midi,
+        velocity: n.staff == 0 ? 1 : 0.75, // melody on top
+        delay: wait?.call(n.onset.toDouble()) ?? 0,
+      );
+      if (voice != null) _voices.add((end: (_soundEnd[n.id] ?? n.end).toDouble(), voice: voice, index: _soundIdx - 1));
     }
   }
 
   void _releaseAll() {
+    _dropAhead();
     for (final v in _voices) {
       sound?.noteOff(v.voice);
     }
     _voices.clear();
+  }
+
+  // Where the playhead is right now, between frames.
+  double get _here => tick.value + _sinceFrame * _ticksPerSecond;
+
+  /// Wait mode: jumps the playhead on to [onset], which you played ahead of
+  /// it. What was queued to sound on the way never does.
+  void _followTo(int onset) {
+    final reached = _here >= onset; // all but there: its click has sounded
+    _dropAhead();
+    metronome.cancel();
+    tick.value = onset.toDouble();
+    // A click taken back just now is due again.
+    _clickedUpTo = reached ? math.max(_clickedUpTo, onset - 0.5) : onset - 0.5;
+  }
+
+  /// Lets go of the notes started ahead of the playhead (see [_ahead]) that
+  /// it hasn't reached, so they never sound: they are still to come.
+  void _dropAhead() {
+    final here = _here;
+    _voices.removeWhere((v) {
+      if (_playable[v.index].onset <= here) return false;
+      sound?.noteOff(v.voice);
+      _soundIdx = math.min(_soundIdx, v.index);
+      return true;
+    });
   }
 
   void _finish() {
@@ -806,6 +874,7 @@ class PracticeSession extends ChangeNotifier {
   @override
   void dispose() {
     _releaseAll();
+    metronome.cancel();
     sound?.allOff();
     _ticker.dispose();
     _pressSub.cancel();

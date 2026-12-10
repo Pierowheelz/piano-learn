@@ -46,7 +46,7 @@ class _SilentMetronome extends Metronome {
   @override
   Future<void> prepare() async {}
   @override
-  void click({bool accent = false}) {}
+  void click({bool accent = false, double delay = 0}) {}
 }
 
 NoteHit hit(ScoreNote n, int velocity, {double? offset, double window = 0.06}) =>
