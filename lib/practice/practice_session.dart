@@ -332,6 +332,8 @@ class PracticeSession extends ChangeNotifier {
       return;
     }
     if (mode == PracticeMode.tempo) {
+      // (Not in a loop's own count-ins: its pulse is still the one your first note set.)
+      _startedOnNote = false;
       _beginCountIn();
     } else {
       state = SessionState.playing;
@@ -496,7 +498,6 @@ class PracticeSession extends ChangeNotifier {
     _countInClicks = 0;
     countInBeatsLeft = (_countInBar / _countInBeat).round();
     state = SessionState.countIn;
-    _startedOnNote = false;
     if (click && metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
     // The cursor sweeps the bar before the start (or the empty lead-in bar).
@@ -549,8 +550,9 @@ class PracticeSession extends ChangeNotifier {
         final whole = loopStart == 0 && loopEnd == score.measures.length - 1;
         if (whole && mode != PracticeMode.listen && stats.total > 0) onFinished?.call(accuracy);
         // Seconds this frame ran past the end: the next pass starts that far in.
-        // (Nothing to carry if the loop was shortened to behind the playhead.)
-        final over = tick.value < end ? (t - end) / rate : 0.0;
+        // (No more than the frame, if the playhead was already past the end:
+        // the loop was shortened to behind it, or a count-in overshot.)
+        final over = math.min((t - end) / rate, dt);
         _resetFrom(rangeStartTick.toDouble());
         if (mode == PracticeMode.tempo) {
           _beginCountIn(click: false); // [_ahead] clicked it, on time
@@ -840,12 +842,16 @@ class PracticeSession extends ChangeNotifier {
   /// Wait mode: jumps the playhead on to [onset], which you played ahead of
   /// it. What was queued to sound on the way never does.
   void _followTo(int onset) {
-    final reached = _here >= onset; // all but there: its click has sounded
     _dropAhead();
-    metronome.cancel();
+    // A click taken back is due again. One that has begun (the playhead was
+    // all but there) isn't.
+    final tookBack = metronome.cancel();
     tick.value = onset.toDouble();
-    // A click taken back just now is due again.
-    _clickedUpTo = reached ? math.max(_clickedUpTo, onset - 0.5) : onset - 0.5;
+    _clickedUpTo = tookBack ? onset - 0.5 : math.max(_clickedUpTo, onset - 0.5);
+    // The playhead is there as of the press, so the next frame adds only the
+    // time since then, not the whole frame.
+    _lastFrame = null;
+    _tickAtMicros = _clockMicros() - keyboard.pressAgoMicros;
   }
 
   /// Lets go of the notes started ahead of the playhead (see [_ahead]) that

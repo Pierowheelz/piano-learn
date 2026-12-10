@@ -54,12 +54,19 @@ void _readClock() {
 
 /// Starts [source] [delay] seconds from now, on the exact sample. (`play`
 /// can only start a sound at the next output buffer, in steps of about 12 ms,
-/// which makes a pulse uneven.)
-SoundHandle playIn(AudioSource source, double delay, {required double volume}) {
+/// which makes a pulse uneven.) Also returns the engine time it starts at,
+/// for [hasBegun].
+(SoundHandle, Duration) playIn(AudioSource source, double delay, {required double volume}) {
   _readClock();
-  final at = _audioClock.engineTimeAt(_now + delay);
-  return SoLoud.instance.playScheduled(source, Duration(microseconds: (at * 1e6).round()), volume: volume);
+  final at = Duration(microseconds: (_audioClock.engineTimeAt(_now + delay) * 1e6).round());
+  return (SoLoud.instance.playScheduled(source, at, volume: volume), at);
 }
+
+/// Whether the engine has started on a sound that [playIn] placed at engine
+/// time [at]. It mixes a buffer (about 12 ms) ahead of what is heard, and
+/// stopping a sound it has started on lets the first of it through as a tick:
+/// only a sound that hasn't begun can be taken back silently.
+bool hasBegun(Duration at) => !SoLoud.instance.isInitialized || at < SoLoud.instance.getEngineTime();
 
 /// Where the app's clock sits on the audio engine's timeline.
 ///

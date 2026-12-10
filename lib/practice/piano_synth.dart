@@ -15,8 +15,7 @@ class PianoSynth implements NoteOutput {
   final Set<int> _requested = {};
   Future<void> _pending = Future.value();
   double volume = 0.45; // chords add up; keep headroom
-  final _clock = Stopwatch()..start();
-  final Map<SoundHandle, int> _startsAt = {}; // delayed voices: when they begin, in microseconds on [_clock]
+  final Map<SoundHandle, Duration> _startsAt = {}; // delayed voices: the engine time each begins at
 
   /// Renders these MIDI notes ahead of time so playback starts cleanly.
   /// Completes once they, and anything still loading from earlier calls, are ready.
@@ -51,8 +50,8 @@ class PianoSynth implements NoteOutput {
       prepare([midi]);
       return null;
     }
-    final handle = playIn(source, delay, volume: volume * velocity);
-    if (delay > 0) _startsAt[handle] = _clock.elapsedMicroseconds + (delay * 1e6).round();
+    final (handle, at) = playIn(source, delay, volume: volume * velocity);
+    if (delay > 0) _startsAt[handle] = at;
     return handle;
   }
 
@@ -60,8 +59,8 @@ class PianoSynth implements NoteOutput {
   void noteOff(Object voice) {
     final handle = voice as SoundHandle;
     final startsAt = _startsAt.remove(handle);
-    if (startsAt == null || startsAt <= _clock.elapsedMicroseconds) return release(handle);
-    if (SoLoud.instance.isInitialized) unawaited(SoLoud.instance.stop(handle)); // not begun yet: it never sounds
+    if (startsAt == null || hasBegun(startsAt)) return release(handle);
+    unawaited(SoLoud.instance.stop(handle)); // not begun yet: it never sounds
   }
 
   @override

@@ -242,6 +242,25 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('a loop your own first note started is still self-timed on its later passes', (tester) async {
+    final ns = quarters().notes;
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: quarters(), keyboard: kb, metronome: _SilentMetronome(), vsync: const TestVSync(), clockMicros: () => us)
+      ..setLoop(on: true);
+    s.play(); // armed
+    kb.noteOn(60, 60);
+    // Two bars (4 s), then the next pass's silent count-in (2 s).
+    for (var i = 0; i < 375; i++) {
+      us += 16000;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect((s.state, s.performance[ns[0].id]), (SessionState.playing, null));
+    kb.noteOn(60, 60);
+    expect(s.performance[ns[0].id]!.selfTimed, isTrue);
+    s.dispose();
+  });
+
   testWidgets('muted input (settings open) neither starts nor scores a run', (tester) async {
     final kb = KeyboardState();
     final s = PracticeSession(score: quarters(), keyboard: kb, metronome: Metronome(), vsync: const TestVSync());

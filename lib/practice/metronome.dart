@@ -11,8 +11,7 @@ class Metronome {
   AudioSource? _accent, _normal;
   Future<void>? _starting;
   double volume = 0.8;
-  final _clock = Stopwatch()..start();
-  final List<(SoundHandle, int)> _queued = []; // delayed clicks, and when each begins (microseconds on [_clock])
+  final List<(SoundHandle, Duration)> _queued = []; // delayed clicks, and the engine time each begins at
 
   Future<void> _ensureStarted() => _starting ??= () async {
         if (!await startAudioEngine()) return;
@@ -34,19 +33,21 @@ class Metronome {
       _ensureStarted();
       return;
     }
-    final handle = playIn(source, delay, volume: volume);
-    final now = _clock.elapsedMicroseconds;
-    _queued.removeWhere((c) => c.$2 <= now);
-    if (delay > 0) _queued.add((handle, now + (delay * 1e6).round()));
+    final (handle, at) = playIn(source, delay, volume: volume);
+    _queued.removeWhere((c) => hasBegun(c.$2));
+    if (delay > 0) _queued.add((handle, at));
   }
 
-  /// Takes back the clicks that haven't begun yet (on pause).
-  void cancel() {
-    final now = _clock.elapsedMicroseconds;
+  /// Takes back the clicks that haven't begun yet (on pause). True if there were any.
+  bool cancel() {
+    var any = false;
     for (final (handle, at) in _queued) {
-      if (at > now && SoLoud.instance.isInitialized) unawaited(SoLoud.instance.stop(handle));
+      if (hasBegun(at)) continue;
+      any = true;
+      unawaited(SoLoud.instance.stop(handle));
     }
     _queued.clear();
+    return any;
   }
 
   /// A short decaying sine burst.

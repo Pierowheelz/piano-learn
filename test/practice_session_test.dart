@@ -299,7 +299,11 @@ void main() {
         s = PracticeSession(
             score: _twoHands(),
             keyboard: kb,
-            metronome: _ClickLog((delay) => clicks.add(us / 1e6 + delay), () => clicks.removeWhere((at) => at > us / 1e6)),
+            metronome: _ClickLog((delay) => clicks.add(us / 1e6 + delay), () {
+              final n = clicks.length;
+              clicks.removeWhere((at) => at > us / 1e6);
+              return clicks.length < n;
+            }),
             vsync: const TestVSync(),
             clockMicros: () => us)
           ..setHands(Hands.right)
@@ -320,6 +324,25 @@ void main() {
         // (The first click of a run comes with its first frame.)
         expect(clicks, [0.017, closeTo(0.6, 1e-6), closeTo(1.2, 0.02)], reason: 'pressed $lateMicros us after the frame');
       }
+      s.dispose();
+    });
+
+    testWidgets('wait mode: the playhead you played ahead of carries on from your press, not from the frame before', (tester) async {
+      var us = 0;
+      s.dispose();
+      s = PracticeSession(score: _twoHands(), keyboard: kb, metronome: _ClickLog((_) {}), vsync: const TestVSync(), clockMicros: () => us)
+        ..setHands(Hands.right)
+        ..setMode(PracticeMode.wait);
+      kb.noteOn(_c5, 80);
+      for (var i = 0; i < 40; i++) {
+        us += 17000;
+        await tester.pump(const Duration(milliseconds: 17));
+      }
+      us += 12000; // 12 ms after a frame...
+      kb.noteOn(_e5, 80); // ...beat 3, tick 1920, ahead of the playhead
+      us += 5000; // and the next frame comes 5 ms later
+      await tester.pump(const Duration(milliseconds: 17));
+      expect(s.tick.value, closeTo(1920 + 0.005 * 1600, 0.01)); // 1600 ticks a second at 100 bpm
       s.dispose();
     });
 
@@ -403,10 +426,10 @@ class _FakeSound implements NoteOutput {
 class _ClickLog extends Metronome {
   _ClickLog(this.onClick, [this.onCancel]);
   final void Function(double delay) onClick;
-  final void Function()? onCancel;
+  final bool Function()? onCancel;
 
   @override
-  void cancel() => onCancel?.call();
+  bool cancel() => onCancel?.call() ?? false;
 
   @override
   Future<void> prepare() async {}
