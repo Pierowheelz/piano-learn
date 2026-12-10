@@ -24,13 +24,19 @@ class KeyboardState extends ChangeNotifier {
   /// it while handling [presses]: the stream is synchronous, so it's set.
   int? velocityOf(int note) => _held[note];
 
+  /// How long before it reached the app the press now being handled (see
+  /// [presses]) really happened, in microseconds: Bluetooth holds presses up
+  /// unevenly. 0 when that isn't known.
+  int pressAgoMicros = 0;
+
   /// Every note that should be drawn, held or sustained, sorted low to high.
   List<int> get sounding => ({..._held.keys, ..._sustained}.toList()..sort());
 
-  void noteOn(int note, int velocity) {
+  void noteOn(int note, int velocity, {int agoMicros = 0}) {
     if (velocity == 0) return noteOff(note); // running-status note-off
     _held[note] = velocity;
     _sustained.remove(note);
+    pressAgoMicros = agoMicros;
     _presses.add(note);
     notifyListeners();
   }

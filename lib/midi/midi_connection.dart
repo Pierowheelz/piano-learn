@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:universal_ble/universal_ble.dart' show UniversalBle;
 
 import '../input/keyboard_state.dart';
+import 'press_times.dart';
 
 /// The keyboard we connect to automatically, plus its detected key range.
 class SavedDevice {
@@ -247,6 +248,7 @@ class MidiConnection extends ChangeNotifier {
     active = device;
     keyboard.reset();
     _echoed.clear();
+    _pressTimes = PressTimes();
     notifyListeners();
   }
 
@@ -306,7 +308,11 @@ class MidiConnection extends ChangeNotifier {
     }
   }
 
+  var _pressTimes = PressTimes();
+
   void _onMessage(MidiDataReceivedEvent e) {
+    // Bluetooth stamps each message with the keyboard's own time.
+    final ago = e.transport == MidiTransport.ble ? _pressTimes.agoMicros(_clock.elapsedMicroseconds, e.timestamp) : 0;
     switch (e.message) {
       case NoteOnMessage(:final note, :final velocity) when velocity > 0:
         if (_isEcho(note)) {
@@ -314,7 +320,7 @@ class MidiConnection extends ChangeNotifier {
           _echoes.add(note);
           return;
         }
-        keyboard.noteOn(note, velocity);
+        keyboard.noteOn(note, velocity, agoMicros: ago);
       case NoteOnMessage(:final note) || NoteOffMessage(:final note): // velocity-0 note-on = off
         if (!_echoed.remove(note)) keyboard.noteOff(note);
       case CCMessage(controller: 64, :final value):

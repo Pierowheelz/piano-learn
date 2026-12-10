@@ -171,7 +171,7 @@ class _CalibrationDialogState extends State<_CalibrationDialog> {
 
   void _onTap() {
     if (!_running || _clicks.length <= _leadIn) return;
-    final now = _clock.elapsedMicroseconds;
+    final now = _clock.elapsedMicroseconds - widget.services.keyboard.pressAgoMicros; // as a session times a press
     // Nearest click, including the one about to come for an early tap.
     final next = _clicks.last + _interval.inMicroseconds;
     final nearest = [..._clicks, next].reduce((a, b) => (now - a).abs() < (now - b).abs() ? a : b);

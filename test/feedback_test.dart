@@ -133,6 +133,30 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('a press Bluetooth held up is timed from when the key went down', (tester) async {
+    final ns = quarters().notes;
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: quarters(), keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: () => us);
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        us += 16000;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    s.play(); // armed
+    us += 30000;
+    kb.noteOn(60, 60, agoMicros: 30000); // went down at 0, arrived at 30 ms
+    await frames(1);
+    expect(s.tick.value, closeTo(0.046 * 1920, 1e-6)); // the playhead has run since the key, not since it arrived
+    await frames(29); // 0.51 s after the key
+    us += 5000;
+    kb.noteOn(62, 60, agoMicros: 20000); // went down at 0.495 s, a beat being 0.5 s
+    expect(s.performance[ns[1].id]!.offset, closeTo(-0.005, 1e-6));
+    s.dispose();
+  });
+
   testWidgets('the playhead runs from the press that starts a run, and keeps what a frame overshoots', (tester) async {
     final kb = KeyboardState();
     var us = 0;

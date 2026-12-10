@@ -690,10 +690,11 @@ class PracticeSession extends ChangeNotifier {
 
   void _onPress(int midi) {
     if (state == SessionState.finished || mode == PracticeMode.listen || inputMuted) return;
-    final now = _clockMicros(); // when the press arrived, before any of the work below
+    final ago = keyboard.pressAgoMicros;
+    final now = _clockMicros() - ago; // when the key went down, before any of the work below
     // Where the playhead really was at this press (timing feedback only).
     final pressTick = running
-        ? tick.value + ((now - _tickAtMicros) / 1e6).clamp(0.0, 0.1) * _ticksPerSecond
+        ? tick.value + (_sinceFrame - ago / 1e6) * _ticksPerSecond
         : null; // armed: this press starts the run, so it is on time by definition
     if (state == SessionState.armed) {
       // Tempo mode starts right at the first expected note.
