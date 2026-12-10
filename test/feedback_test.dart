@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:piano_learn/input/keyboard_state.dart';
@@ -478,6 +479,35 @@ void main() {
       expect(painter().timing, isNotNull);
       expect(painter().dynamics, isNotNull);
       expect(tester.takeException(), isNull); // marks and hairpins paint
+      await tester.pumpWidget(const SizedBox());
+      s.dispose();
+    });
+
+    testWidgets('scrolling to the next line slides the painted score instead of painting it again', (tester) async {
+      final s = PracticeSession(score: quarters(bars: 40), keyboard: KeyboardState(), metronome: _SilentMetronome(), vsync: const TestVSync());
+      const colors = NoteColors(
+          ink: Colors.black, hit: Colors.green, missed: Colors.grey, wrong: Colors.red, cursor: Colors.blue, loop: Colors.purple);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ScoreView(session: s, colors: colors))));
+      ScorePainter painter() => tester.widgetList<CustomPaint>(find.byType(CustomPaint)).map((c) => c.painter).whereType<ScorePainter>().single;
+      double slid() => tester.getTopLeft(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ScorePainter)).dy;
+      final top = slid();
+
+      s.seekTo(painter().layout.lines[1].startTick.toDouble());
+      s.play(); // armed: the view scrolls to the playhead's line
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      final at = slid();
+      final layer = tester.renderObject<RenderRepaintBoundary>(
+          find.ancestor(of: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ScorePainter), matching: find.byType(RepaintBoundary)).first);
+      layer.debugResetMetrics();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect((painter().linePos, painter().below > 0), (0.0, true));
+      // Moved by what is around it (counted as asymmetric), not painted again with it.
+      expect((layer.debugSymmetricPaintCount, layer.debugAsymmetricPaintCount), (0, 1));
+      expect(slid() < at && at < top, isTrue); // moving up
+
+      await tester.pumpAndSettle();
+      expect((painter().linePos, painter().below, slid()), (1.0, 0.0, top));
       await tester.pumpWidget(const SizedBox());
       s.dispose();
     });

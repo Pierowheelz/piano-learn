@@ -33,14 +33,13 @@ class WrongNote {
 class ScoreStyle {
   const ScoreStyle({
     required this.ink,
-    required this.wrong,
     required this.loopTint,
     required this.loopMarker,
     required this.labelBg,
     required this.labelInk,
     required this.labelAccent,
   });
-  final Color ink, wrong, loopTint, loopMarker, labelBg, labelInk;
+  final Color ink, loopTint, loopMarker, labelBg, labelInk;
   final Color labelAccent; // finger numbers in the tap label
 }
 
@@ -53,7 +52,6 @@ class ScorePainter extends CustomPainter {
     required this.linePos,
     required this.style,
     required this.colorFor,
-    required this.wrongNotes,
     required this.loop,
     required this.version,
     required this.glyphs,
@@ -66,7 +64,7 @@ class ScorePainter extends CustomPainter {
     this.dynamics,
     this.feedbackVersion = 0,
     this.chordColor,
-    this.now = 0,
+    this.below = 0,
   });
 
   static bool _always(ScoreNote _) => true;
@@ -76,7 +74,6 @@ class ScorePainter extends CustomPainter {
   final double linePos;
   final ScoreStyle style;
   final Color Function(ScoreNote) colorFor;
-  final List<WrongNote> wrongNotes;
   final (int, int)? loop; // first and last measure of the loop region
   final int version; // bump to repaint when note states change
   final GlyphCache glyphs;
@@ -93,7 +90,9 @@ class ScorePainter extends CustomPainter {
   /// played and missed changes); null = ink.
   final Color? Function(int index)? chordColor;
 
-  final int now; // session clock (microseconds), for fading wrong notes
+  /// Pixels to paint past the bottom of the view, for the view to slide the
+  /// painted score up into while it scrolls.
+  final double below;
 
   static const double leftMargin = 1.8; // spaces, room for the brace
   @override
@@ -103,7 +102,7 @@ class ScorePainter extends CustomPainter {
     final systems = <_SystemPainter>[];
     for (var li = math.max(0, first); li < layout.lines.length; li++) {
       final y = (layout.lines[li].y - top) * sp;
-      if (y > size.height) break;
+      if (y > size.height + below) break;
       systems.add(_SystemPainter(this, canvas, layout.lines[li], Offset(leftMargin * sp, y))..paint());
     }
     // Fingering and labels last so a neighbouring system can't paint over them.
@@ -130,7 +129,7 @@ class ScorePainter extends CustomPainter {
       old.showFingering != showFingering ||
       old.feedbackVersion != feedbackVersion ||
       old.chordColor != chordColor ||
-      (old.now != now && wrongNotes.isNotEmpty) ||
+      old.below != below ||
       !identical(old.fingers, fingers) ||
       old.style.ink != style.ink ||
       old.style.labelAccent != style.labelAccent;
@@ -202,7 +201,6 @@ class _SystemPainter {
     _octaveLines();
     _pedals();
     _markers();
-    _wrongNotes();
     if (p.timing != null || p.dynamics != null) paintFeedback();
     _chordSymbols();
   }
@@ -1251,23 +1249,58 @@ class _SystemPainter {
     }
   }
 
-  void _wrongNotes() {
-    for (final w in p.wrongNotes) {
-      if (w.tick < line.startTick || w.tick >= line.endTick) continue;
-      final color = p.style.wrong.withValues(alpha: p.style.wrong.a * w.opacityAt(p.now));
+}
+
+/// Draws the wrong notes over the score. They fade, so they have a layer of
+/// their own: the score under them isn't painted again for each step.
+class WrongNotePainter extends CustomPainter {
+  WrongNotePainter({
+    required this.layout,
+    required this.sp,
+    required this.notes,
+    required this.now,
+    required this.linePos,
+    required this.color,
+    required this.glyphs,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final ScoreLayout layout;
+  final double sp;
+  final List<WrongNote> notes;
+  final int Function() now; // session clock (microseconds)
+  final double Function() linePos;
+  final Color color;
+  final GlyphCache glyphs;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (layout.lines.isEmpty) return;
+    final score = layout.score;
+    final pos = linePos(), top = layout.offsetOf(pos), t = now();
+    for (final w in notes) {
+      final li = layout.lineForTick(w.tick), line = layout.lines[li];
+      final y0 = (line.y - top) * sp;
+      if (li < pos.floor() || y0 > size.height) continue; // its line is out of view
+      // Fades in steps, so the glyph cache holds a few shades of the sharp, not one for every frame.
+      final shade = color.withValues(alpha: color.a * (w.opacityAt(t) * 20).round() / 20);
       final staff = score.staffCount == 2 && w.midi < pitch.middleC ? 1 : 0;
       var d = pitch.diatonicStep(w.midi);
       // Under an 8va line, draw it where it would be written.
       final under = score.notes.where((n) => n.staff == staff && n.onset <= w.tick && n.end > w.tick && n.octaveShift != 0).firstOrNull;
       if (under != null) d -= 7 * under.octaveShift;
-      final x = line.xForTick(w.tick);
-      final y = yFor(d, staff, w.tick.floor());
-      canvas.drawCircle(Offset(X(x), Y(y)), sp * 0.6, Paint()..color = color);
+      final x = (ScorePainter.leftMargin + line.xForTick(w.tick)) * sp;
+      final y = y0 + layout.yFor(line, d, staff, w.tick.floor()) * sp;
+      canvas.drawCircle(Offset(x, y), sp * 0.6, Paint()..color = shade);
       if (pitch.isBlackKey(w.midi)) {
-        p.glyphs.paint(canvas, G.sharp, Offset(X(x - 1.9), Y(y)), fs * 0.8, color);
+        glyphs.paint(canvas, G.sharp, Offset(x - 1.9 * sp, y), 4 * sp * 0.8, shade);
       }
     }
   }
+
+  @override
+  bool shouldRepaint(WrongNotePainter old) =>
+      old.layout != layout || old.sp != sp || old.color != color || !identical(old.notes, notes);
 }
 
 /// Draws the moving playhead over the score.

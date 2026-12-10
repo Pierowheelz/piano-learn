@@ -44,7 +44,6 @@ void main() {
         linePos: first.toDouble(),
         style: const ScoreStyle(
           ink: Color(0xFF000000),
-          wrong: Color(0xFFFF0000),
           loopTint: Color(0x00000000),
           loopMarker: Color(0x00000000),
           labelBg: Color(0xFF000000),
@@ -52,7 +51,6 @@ void main() {
           labelAccent: Color(0xFFFFEB3B),
         ),
         colorFor: (_) => const Color(0xFF000000),
-        wrongNotes: const [],
         loop: null,
         version: 0,
         glyphs: GlyphCache(),

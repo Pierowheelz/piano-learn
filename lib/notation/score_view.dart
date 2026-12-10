@@ -216,7 +216,6 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
       final scheme = Theme.of(context).colorScheme;
       final style = ScoreStyle(
         ink: colors.ink,
-        wrong: colors.wrong,
         loopTint: colors.loop.withValues(alpha: 0.10),
         loopMarker: colors.loop,
         labelBg: scheme.inverseSurface.withValues(alpha: 0.9),
@@ -238,31 +237,56 @@ class _ScoreViewState extends State<ScoreView> with TickerProviderStateMixin {
           onPanEnd: _onPanEnd,
           child: ClipRect(
             child: Stack(fit: StackFit.expand, children: [
-              RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([session, _scroll, _wrongFade, ?widget.feedback?.listenable]),
-                  builder: (context, _) => CustomPaint(
-                    painter: ScorePainter(
-                      layout: layout,
-                      sp: sp,
-                      linePos: _scroll.value,
-                      style: style,
-                      colorFor: _colorFor,
-                      wrongNotes: session.wrongNotes,
-                      loop: session.loopOn ? (session.loopStart, session.loopEnd) : null,
-                      version: session.version,
-                      glyphs: _glyphs,
-                      labelled: _labelled,
-                      labelsVersion: _labelsVersion,
-                      fingers: widget.fingers,
-                      showFingering: widget.showFingering,
-                      fingerVisible: session.counts,
-                      timing: _timingOverlay(colors),
-                      dynamics: _dynamicsOverlay(colors),
-                      feedbackVersion: _feedbackVersion,
-                      chordColor: _chordColor,
-                      now: session.clockMicros,
+              AnimatedBuilder(
+                animation: Listenable.merge([session, _scroll, ?widget.feedback?.listenable]),
+                builder: (context, _) {
+                  // Between lines the painted score slides, rather than being
+                  // painted again for every frame of the scroll: it is painted
+                  // from the top of the line and one line past the bottom of
+                  // the view. A note label swaps sides at the view's edge, so
+                  // with labels showing it is painted where it is.
+                  final pos = _scroll.value, from = _labelled.isEmpty ? pos.floorToDouble() : pos;
+                  final slid = (layout.offsetOf(pos) - layout.offsetOf(from)) * sp;
+                  return Transform.translate(
+                    offset: Offset(0, -slid),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: ScorePainter(
+                          layout: layout,
+                          sp: sp,
+                          linePos: from,
+                          below: pos == from ? 0 : (layout.offsetOf(from + 1) - layout.offsetOf(from)) * sp,
+                          style: style,
+                          colorFor: _colorFor,
+                          loop: session.loopOn ? (session.loopStart, session.loopEnd) : null,
+                          version: session.version,
+                          glyphs: _glyphs,
+                          labelled: _labelled,
+                          labelsVersion: _labelsVersion,
+                          fingers: widget.fingers,
+                          showFingering: widget.showFingering,
+                          fingerVisible: session.counts,
+                          timing: _timingOverlay(colors),
+                          dynamics: _dynamicsOverlay(colors),
+                          feedbackVersion: _feedbackVersion,
+                          chordColor: _chordColor,
+                        ),
+                      ),
                     ),
+                  );
+                },
+              ),
+              RepaintBoundary(
+                child: CustomPaint(
+                  painter: WrongNotePainter(
+                    layout: layout,
+                    sp: sp,
+                    notes: session.wrongNotes,
+                    now: () => session.clockMicros,
+                    linePos: () => _scroll.value,
+                    color: colors.wrong,
+                    glyphs: _glyphs,
+                    repaint: Listenable.merge([session, _scroll, _wrongFade]),
                   ),
                 ),
               ),
