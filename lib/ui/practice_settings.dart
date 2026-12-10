@@ -62,7 +62,8 @@ class _SettingsBody extends StatelessWidget {
         Text('Input latency: ${fb.latencyMs.value} ms', style: theme.textTheme.titleSmall),
         const SizedBox(height: 4),
         Text(
-          'Taken off every press before judging early or late (Bluetooth MIDI and the speakers add a delay).',
+          'Taken off every press before judging early or late (Bluetooth MIDI and the speakers add a delay). '
+          'Not used when your first note starts a run with no metronome or play along: then you set the pulse.',
           style: muted,
         ),
         Slider(

@@ -101,6 +101,7 @@ class PracticeSession extends ChangeNotifier {
   // a quarter of the written gap between the two, 40 ms at most, so fast runs
   // still register.
   static const _smudgeSeconds = 0.04, _smudgeFraction = 0.25;
+  bool _startedOnNote = false; // tempo mode: your first note began this run, not a count-in
   int? _waitDoneMicros; // clock time of the press that completed the last chord
   int _waitDoneOnset = 0; // ...and that chord's onset
 
@@ -491,6 +492,7 @@ class PracticeSession extends ChangeNotifier {
     _countInPos = 0;
     countInBeatsLeft = (_countInBar / _countInBeat).round();
     state = SessionState.countIn;
+    _startedOnNote = false;
     if (metronomeOn) metronome.click(accent: true);
     _clickedUpTo = tick.value - 0.5;
     // The cursor sweeps the bar before the start (or the empty lead-in bar).
@@ -666,6 +668,7 @@ class PracticeSession extends ChangeNotifier {
       _soundIdx = _firstFrom(tick.value); // the other hand joins here, not from the start
       _sound(tick.value + 1); // ...and in time with this note
       state = SessionState.playing;
+      _startedOnNote = true;
       _clickBeats(tick.value); // click with the note, not a frame later
       _lastFrame = null;
       _tickAtMicros = now; // the playhead runs from this press, not from the next frame
@@ -754,6 +757,7 @@ class PracticeSession extends ChangeNotifier {
       velocity: keyboard.velocityOf(midi) ?? 64,
       offset: pressTick == null ? null : (pressTick - n.onset) / rate,
       window: onTimeWindow(beat),
+      selfTimed: _startedOnNote && !metronomeOn && !(playAlong && canPlayAlong),
     ));
   }
 

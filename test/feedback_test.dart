@@ -42,6 +42,13 @@ String dyn(String mark, {int staff = 1, String placement = 'below'}) =>
 String wedge(String type, {int number = 1}) =>
     '<direction><direction-type><wedge type="$type" number="$number"/></direction-type></direction>';
 
+class _SilentMetronome extends Metronome {
+  @override
+  Future<void> prepare() async {}
+  @override
+  void click({bool accent = false}) {}
+}
+
 NoteHit hit(ScoreNote n, int velocity, {double? offset, double window = 0.06}) =>
     NoteHit(id: n.id, onset: n.onset, staff: n.staff, velocity: velocity, offset: offset, window: window);
 
@@ -172,6 +179,41 @@ void main() {
     }
     expect(s.state, SessionState.countIn);
     expect(s.tick.value, closeTo((0.02 - 2) * rate, 1e-6));
+    s.dispose();
+  });
+
+  testWidgets('latency comes off a hit unless your own first note set the pulse with nothing to follow', (tester) async {
+    final ns = quarters().notes;
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: quarters(), keyboard: kb, metronome: _SilentMetronome(), vsync: const TestVSync(), clockMicros: () => us);
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        us += 16000;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    s.play(); // armed
+    kb.noteOn(60, 60);
+    await frames(31); // about a beat at 120 bpm
+    kb.noteOn(62, 60);
+    s.setMetronome(true); // now there is a click to follow
+    await frames(31);
+    kb.noteOn(64, 60);
+    final own = s.performance[ns[1].id]!, led = s.performance[ns[2].id]!;
+    expect((own.selfTimed, led.selfTimed), (true, false));
+    expect(own.offsetAfter(0.08), own.offset);
+    expect(led.offsetAfter(0.08), closeTo(led.offset! - 0.08, 1e-9));
+    expect(summarizeTiming([own], latency: 0.08)!.onTime, 1); // 4 ms early as played; 84 ms early if corrected
+
+    s.setMetronome(false);
+    s.seekTo(0);
+    s.play();
+    s.play(); // a count-in sets the pulse, even a silent one
+    await frames(126);
+    kb.noteOn(60, 60);
+    expect(s.performance[ns[0].id]!.selfTimed, isFalse);
     s.dispose();
   });
 

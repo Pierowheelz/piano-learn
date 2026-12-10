@@ -57,14 +57,14 @@ class TimingSummary {
 }
 
 /// Summary of the timed hits in [hits], with [latency] seconds subtracted
-/// from every offset. Null when none of them has timing (e.g. Wait mode).
+/// from every offset (see [NoteHit.offsetAfter] for the exception). Null when
+/// none of them has timing (e.g. Wait mode).
 TimingSummary? summarizeTiming(Iterable<NoteHit> hits, {double latency = 0}) {
   var early = 0, onTime = 0, late = 0;
   final offsets = <double>[];
   for (final h in hits) {
-    final raw = h.offset;
-    if (raw == null) continue;
-    final o = raw - latency;
+    final o = h.offsetAfter(latency);
+    if (o == null) continue;
     offsets.add(o);
     switch (judgeTiming(o, h.window)) {
       case TimingVerdict.early:

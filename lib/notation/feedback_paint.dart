@@ -4,7 +4,7 @@ part of 'score_painter.dart';
 class TimingOverlay {
   const TimingOverlay({required this.log, required this.latency, required this.early, required this.late});
   final PerformanceLog log;
-  final double latency; // seconds, subtracted from every offset
+  final double latency; // seconds, subtracted from the offsets (see NoteHit.offsetAfter)
   final Color early, late;
 }
 
@@ -58,8 +58,9 @@ extension _FeedbackPaint on _SystemPainter {
     }
     for (final MapEntry(key: (staff, onset), value: hits) in groups.entries) {
       // The note furthest outside its window, so no early/late note is hidden.
-      final worst = hits.reduce((a, b) => (a.offset! - t.latency).abs() - a.window >= (b.offset! - t.latency).abs() - b.window ? a : b);
-      final offset = worst.offset! - t.latency;
+      double off(NoteHit h) => h.offsetAfter(t.latency)!;
+      final worst = hits.reduce((a, b) => off(a).abs() - a.window >= off(b).abs() - b.window ? a : b);
+      final offset = off(worst);
       final verdict = judgeTiming(offset, worst.window);
       if (verdict == TimingVerdict.onTime) continue;
       final above = score.staffCount == 2 && staff == 1; // into the gap between the staves

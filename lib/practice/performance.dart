@@ -5,7 +5,15 @@
 library;
 
 class NoteHit {
-  const NoteHit({required this.id, required this.onset, required this.staff, required this.velocity, this.offset, this.window = 0});
+  const NoteHit({
+    required this.id,
+    required this.onset,
+    required this.staff,
+    required this.velocity,
+    this.offset,
+    this.window = 0,
+    this.selfTimed = false,
+  });
 
   final int id; // ScoreNote.id
   final int onset; // ticks
@@ -19,6 +27,15 @@ class NoteHit {
 
   /// Half-width in seconds of "on time" for this note (see timing.dart).
   final double window;
+
+  /// The run began on your own first note with nothing from the app to follow
+  /// (no metronome, no play along). That press was delayed like every later
+  /// one, so [offset] is already free of latency.
+  final bool selfTimed;
+
+  /// [offset] with the calibrated [latency] (seconds) taken off, unless the
+  /// run was [selfTimed]. Null when there is no timing.
+  double? offsetAfter(double latency) => offset == null ? null : offset! - (selfTimed ? 0 : latency);
 }
 
 class PerformanceLog {
