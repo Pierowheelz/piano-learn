@@ -18,14 +18,14 @@ Your library and progress stay on your device. There is no account to create. To
 
 ## Features
 
-- **Song library.** Choose from 100 built-in public-domain and CC0 piano arrangements, or import your own MusicXML files. Find a song by search, category, favourites or difficulty from 1 to 5.
-- **Export and import.** Back up your library or share it. The export button in the library saves a `.zip` with any of your imported songs, your favourites and categories, and your practice history. Import it on another device to carry on where you left off. Importing never removes anything, and importing the same file twice adds nothing twice.
+- **Song library.** Choose from the built-in songs: public-domain and CC0 piano arrangements. Add your own songs by importing MusicXML files. Find a song by search, category, favourites or difficulty from 1 to 5.
 - **Practice controls.** Slow a song down to as little as 25% speed, or type the bpm you want. To repeat a hard passage, long-press the bar where it ends, then long-press the bar where it starts. Tap a note to show its name and recommended fingering. Turn on the count-in and metronome to keep time.
 - **Hands separately.** Learn one hand at a time. With Play along on, the app plays the other hand so you still hear the whole song.
 - **Chord practice.** In songs with chord symbols, play each chord your own way with the left hand in place of the written notes.
 - **Timing and dynamics feedback.** In Tempo mode, see which notes you played early or late. At the end, see whether you followed the dynamics marks and how balanced and even your playing was. If the early and late marks look wrong, calibrate the delay in Practice settings.
 - **Exercises.** Warm up with scales, arpeggios, five-finger patterns, Hanon No. 1 and cadences in all 24 keys. Practise sight reading with generated pieces at five levels.
 - **Piano connection.** Connect your piano over USB or Bluetooth. The app remembers your piano and reconnects when you turn it on.
+- **Export and import.** Export your songs, favourites and practice history to a single file. Use it to back up your library, move it to a new device or share it with a friend.
 
 <p>
   <img src="docs/screenshots/library.png" width="49%" alt="The song library, with categories and difficulty ratings">
@@ -34,7 +34,7 @@ Your library and progress stay on your device. There is no account to create. To
 
 ## Install
 
-There are no prebuilt releases yet. Build the app as described under [Development](#development), or download a build from the [Releases page](https://github.com/Pierowheelz/piano-learn/releases) once there is one.
+Download the latest build from the [Releases page](https://github.com/Pierowheelz/piano-learn/releases).
 
 **Android 12 or later.** Download the `.apk` on the tablet and open it. Android asks you to allow installs from that source the first time. The app appears as `piano_learn` in the launcher. To update, install the newer `.apk` over the old one. You keep your library and progress.
 
