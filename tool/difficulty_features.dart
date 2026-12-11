@@ -3,7 +3,7 @@
 // per file, to grade songs against the rubric in docs/DIFFICULTY.md. The `hand` column is the grade in the
 // folder's catalogue.json, `est` the heuristic for imported songs.
 //
-//   dart run tool/difficulty_features.dart assets/catalogue/public assets/catalogue/church ...
+//   dart run tool/difficulty_features.dart assets/catalogue/public [song pack folders]
 //   dart run tool/difficulty_features.dart some/file.mxl
 //   dart run tool/difficulty_features.dart --show some/file.mxl   (also prints the notes bar by bar)
 import 'dart:convert';

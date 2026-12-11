@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,12 +47,31 @@ class ExerciseProgress extends ChangeNotifier {
     _save();
   }
 
+  Map<String, Object?> toJson() => {
+        for (final MapEntry(:key, :value) in _records.entries)
+          key: {'best': value.best, 'plays': value.plays, 'lastPlayed': value.lastPlayed?.toIso8601String()},
+      };
+
+  /// Adds records exported on another device ([toJson]), keeping the higher best and play count and
+  /// the later last-played time.
+  void merge(Map<String, dynamic> data) {
+    for (final MapEntry(:key, :value) in data.entries) {
+      final m = value as Map<String, dynamic>;
+      final r = _records[key] ?? const ExerciseRecord();
+      final best = (m['best'] as num?)?.toDouble();
+      final last = DateTime.tryParse(m['lastPlayed'] as String? ?? '');
+      _records[key] = ExerciseRecord(
+        best: best == null || (r.best ?? -1) >= best ? r.best : best,
+        plays: max(r.plays, (m['plays'] as num?)?.toInt() ?? 0),
+        lastPlayed: last == null || (r.lastPlayed?.isAfter(last) ?? false) ? r.lastPlayed : last,
+      );
+    }
+    _save();
+  }
+
   void _save() {
     notifyListeners();
-    _prefs.setString(_key, jsonEncode({
-      for (final MapEntry(:key, :value) in _records.entries)
-        key: {'best': value.best, 'plays': value.plays, 'lastPlayed': value.lastPlayed?.toIso8601String()},
-    }));
+    _prefs.setString(_key, jsonEncode(toJson()));
   }
 }
 

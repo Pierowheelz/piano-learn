@@ -4,7 +4,7 @@
 
 Piano Learn is a piano practice app for Android tablets and Windows. You connect your digital piano over USB or Bluetooth and play along with sheet music. As you play, you see which notes you hit, missed or got wrong.
 
-It is a personal project. Your library and progress stay on your device. There is no account to create, and nothing syncs between devices.
+Your library and progress stay on your device. There is no account to create. To move to another device, export your library and import it there.
 
 ![Playing Ode to Joy in Wait mode, with the notes played so far in green](docs/screenshots/play.png)
 
@@ -18,7 +18,8 @@ It is a personal project. Your library and progress stay on your device. There i
 
 ## Features
 
-- **Song library.** Choose from the built-in songs: public-domain and CC0 piano arrangements, church lead sheets and soundtrack arrangements. Add your own songs by importing MusicXML files. Find a song by search, category, favourites or difficulty from 1 to 5.
+- **Song library.** Choose from 100 built-in public-domain and CC0 piano arrangements, or import your own MusicXML files. Find a song by search, category, favourites or difficulty from 1 to 5.
+- **Export and import.** Back up your library or share it. The export button in the library saves a `.zip` with any of your imported songs, your favourites and categories, and your practice history. Import it on another device to carry on where you left off. Importing never removes anything, and importing the same file twice adds nothing twice.
 - **Practice controls.** Slow a song down to as little as 25% speed, or type the bpm you want. To repeat a hard passage, long-press the bar where it ends, then long-press the bar where it starts. Tap a note to show its name and recommended fingering. Turn on the count-in and metronome to keep time.
 - **Hands separately.** Learn one hand at a time. With Play along on, the app plays the other hand so you still hear the whole song.
 - **Chord practice.** In songs with chord symbols, play each chord your own way with the left hand in place of the written notes.
@@ -33,15 +34,13 @@ It is a personal project. Your library and progress stay on your device. There i
 
 ## Install
 
-Download the latest build from the [Releases page](https://github.com/Pierowheelz/piano-learn/releases).
+There are no prebuilt releases yet. Build the app as described under [Development](#development), or download a build from the [Releases page](https://github.com/Pierowheelz/piano-learn/releases) once there is one.
 
 **Android 12 or later.** Download the `.apk` on the tablet and open it. Android asks you to allow installs from that source the first time. The app appears as `piano_learn` in the launcher. To update, install the newer `.apk` over the old one. You keep your library and progress.
 
 **Windows 10 or 11.** Download the `.zip`, extract it anywhere and run `piano_learn.exe`.
 
 On first launch, tap the connection chip in the top bar and pick your piano from the list. Then set the keyboard range by pressing the lowest and highest keys.
-
-The church lead sheets are CCLI-licensed, and the soundtrack arrangements are fan arrangements of copyrighted music. Both are for personal use only, so keep this repository and its builds private.
 
 ## Development
 
@@ -93,15 +92,32 @@ Do not use `flutter install`. It uninstalls the app first, which deletes the lib
 | `lib/progress` | Run history, bar heatmap and practice time |
 | `lib/exercises` | Scales, warm-ups and sight-reading generator |
 | `lib/ui` | Pages and panels |
-| `assets/catalogue` | Bundled songs with a `catalogue.json` and a generated `index.json` per folder |
-| `tool` | Scripts that build the catalogue and audit MusicXML support |
+| `assets/catalogue/public` | Bundled songs with a `catalogue.json` and a generated `index.json` |
+| `tool` | Scripts that build the catalogue and song packs, and audit MusicXML support |
 
-After you add or change a bundled song, rebuild the indexes:
+Only public-domain and CC0 songs are bundled. After you add or change one, rebuild the index:
 
 ```sh
-dart run tool/build_catalogue.dart assets/catalogue/public assets/catalogue/church assets/catalogue/soundtracks
+dart run tool/build_catalogue.dart assets/catalogue/public
 ```
 
+### Song packs
+
+Songs you can't share, such as licensed lead sheets, can go in a song pack instead. A pack is a `.zip` that you import like a library export. Put the songs in a folder with a `catalogue.json` (the same format as `assets/catalogue/public`), then run:
+
+```sh
+dart run tool/build_catalogue.dart path/to/my-songs
+dart run tool/make_pack.dart -o my-songs.zip path/to/my-songs
+```
+
+Each song's id comes from the folder name and file name. Importing a newer pack updates those songs and keeps their history.
+
+Some tests also check the maintainer's private song pack when it's checked out at `../piano-learn-songs`. Without it they are skipped.
+
 [docs/PLAN.md](docs/PLAN.md) covers the architecture, MusicXML support and known notation gaps. [docs/DIFFICULTY.md](docs/DIFFICULTY.md) is the rubric for grading a song's difficulty.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The bundled songs are public domain or CC0. Most come from [PDMX](https://pnlong.github.io/PDMX.github.io/), and `assets/catalogue/public/catalogue.json` records each one's source and licence. Three short samples were written for the app with `tool/make_samples.py`. The Bravura music font is under the SIL Open Font License; see `assets/fonts/Bravura-LICENSE.txt`.
 
 Created in [T3 Code](https://t3.codes).

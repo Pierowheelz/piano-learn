@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
+
+import 'private_songs.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -23,15 +26,15 @@ void main() {
     }
   });
 
-  test('soundtracks catalogue: every file parses and has a category', () async {
-    const dir = 'assets/catalogue/soundtracks';
-    final index = jsonDecode(await rootBundle.loadString('$dir/index.json')) as List;
-    expect(index.length, greaterThanOrEqualTo(30));
-    for (final e in index.cast<Map<String, dynamic>>()) {
-      expect((e['categories'] as List), isNotEmpty, reason: '${e['file']} has no category');
-      final bytes = (await rootBundle.load('$dir/${e['file']}')).buffer.asUint8List();
-      final s = parseScoreBytes(bytes, fileName: e['file'] as String);
-      expect(s.measures.length, e['measures'], reason: e['file'] as String);
+  test('private song pack folders: every file parses and has a category', () {
+    for (final dir in privateCatalogues) {
+      final index = jsonDecode(File('$dir/index.json').readAsStringSync()) as List;
+      expect(index.length, greaterThanOrEqualTo(30), reason: dir);
+      for (final e in index.cast<Map<String, dynamic>>()) {
+        expect((e['categories'] as List), isNotEmpty, reason: '${e['file']} has no category');
+        final s = parseScoreBytes(File('$dir/${e['file']}').readAsBytesSync(), fileName: e['file'] as String);
+        expect(s.measures.length, e['measures'], reason: e['file'] as String);
+      }
     }
-  });
+  }, skip: skipWithoutPrivateSongs);
 }

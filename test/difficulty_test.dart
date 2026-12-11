@@ -1,14 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:piano_learn/library/song_library.dart';
 import 'package:piano_learn/score/difficulty.dart';
 import 'package:piano_learn/score/musicxml_parser.dart';
 import 'package:piano_learn/score/score.dart';
 
-const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church', 'assets/catalogue/soundtracks'];
+import 'private_songs.dart';
+
+/// The bundled catalogue, plus the private song pack's folders when they're checked out.
+final _catalogues = [
+  'assets/catalogue/public',
+  if (skipWithoutPrivateSongs == null) ...privateCatalogues,
+];
 
 /// A one-staff piece in C, 4/4 at [bpm]: each bar is a list of (step, octave, type) notes.
 Score _melody(List<List<(String, int, String)>> bars, {int bpm = 100, int fifths = 0}) {
@@ -69,8 +74,9 @@ void main() {
           if (d <= 1) near++;
         }
       }
-      expect(total, greaterThanOrEqualTo(200));
-      expect(exact / total, greaterThan(0.6), reason: '$exact of $total exact');
+      expect(total, greaterThanOrEqualTo(_catalogues.length > 1 ? 200 : 95));
+      // The public songs alone fit a little less well (60 of 100 exact in December 2026).
+      expect(exact / total, greaterThan(_catalogues.length > 1 ? 0.6 : 0.55), reason: '$exact of $total exact');
       expect(near / total, greaterThan(0.97), reason: '$near of $total within one level');
     });
   });
@@ -78,7 +84,7 @@ void main() {
   test('every bundled song has a hand grade, and index.json uses it', () async {
     for (final dir in _catalogues) {
       final meta = jsonDecode(File('$dir/catalogue.json').readAsStringSync()) as Map<String, dynamic>;
-      final index = jsonDecode(await rootBundle.loadString('$dir/index.json')) as List;
+      final index = jsonDecode(File('$dir/index.json').readAsStringSync()) as List;
       expect(index.length, meta.length, reason: dir);
       for (final e in index.cast<Map<String, dynamic>>()) {
         final grade = (meta[e['file']] as Map?)?['difficulty'];

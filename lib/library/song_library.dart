@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -21,6 +22,7 @@ class SongEntry {
     required this.bundled,
     required this.added,
     this.builtInCategories = const [],
+    this.fixedDifficulty = false,
     this.best,
     this.favourite = false,
     this.plays = 0,
@@ -33,12 +35,15 @@ class SongEntry {
   String title; // editable for imported songs
   String? composer;
   final String keyName;
-  int difficulty; // hand grade for bundled songs; estimated from the notes for imports
+  int difficulty; // hand grade for bundled and song-pack songs; estimated from the notes for other imports
   final int measures;
   final String path; // asset key (bundled) or file path (imported)
   final bool bundled;
   final DateTime added;
-  final List<String> builtInCategories; // catalogue sections; empty for imports
+  final List<String> builtInCategories; // catalogue sections, or a song pack's; empty for other imports
+
+  /// An imported song whose [difficulty] came graded with it, so it isn't re-estimated.
+  final bool fixedDifficulty;
   double? best; // best accuracy 0..1
   bool favourite;
   int plays; // times opened for practice
@@ -74,6 +79,7 @@ class SongEntry {
         'bundled': bundled,
         'added': added.toIso8601String(),
         'categories': builtInCategories,
+        if (fixedDifficulty) 'fixedDifficulty': true,
         'best': best,
         'favourite': favourite,
         'plays': plays,
@@ -93,6 +99,7 @@ class SongEntry {
         bundled: j['bundled'] as bool,
         added: DateTime.parse(j['added'] as String),
         builtInCategories: [...?(j['categories'] as List?)?.cast<String>()],
+        fixedDifficulty: j['fixedDifficulty'] as bool? ?? false,
         best: (j['best'] as num?)?.toDouble(),
         favourite: j['favourite'] as bool? ?? false,
         plays: j['plays'] as int? ?? 0,
@@ -114,10 +121,33 @@ class SongEntry {
       );
 }
 
+/// A song arriving in a library export or song pack (see library_transfer.dart).
+class PackSong {
+  const PackSong({
+    required this.id,
+    required this.fileName,
+    required this.bytes,
+    this.title,
+    this.composer,
+    this.difficulty,
+    this.fixedDifficulty = false,
+    this.categories = const [],
+  });
+
+  final String id;
+  final String fileName; // its extension says .mxl or MusicXML
+  final Uint8List bytes;
+  final String? title, composer; // null: from the score
+  final int? difficulty; // null: estimated from the notes
+  final bool fixedDifficulty; // a hand grade, kept when the estimate changes
+  final List<String> categories; // sections, shown under Catalogue
+}
+
 class SongLibrary extends ChangeNotifier {
   /// Bundled catalogue folders; each has an index.json written by
-  /// tool/build_catalogue.dart.
-  static const _catalogues = ['assets/catalogue/public', 'assets/catalogue/church', 'assets/catalogue/soundtracks'];
+  /// tool/build_catalogue.dart. Songs that can't be shared publicly come in a
+  /// song pack instead (tool/make_pack.dart), imported like a library export.
+  static const _catalogues = ['assets/catalogue/public'];
   static const _catalogueOrder = ['Church', 'Hymns', 'Christmas', 'Classical', 'Folk', 'Kids'];
 
   /// Bump when the difficulty estimate changes, so imported songs are re-rated once on the next launch.
@@ -186,9 +216,9 @@ class SongLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Re-rates imported songs with the current estimate (bundled songs get theirs from the catalogue).
+  /// Re-rates imported songs with the current estimate (bundled and song-pack songs come graded).
   Future<void> _reestimateImports() async {
-    for (final s in songs.where((s) => !s.bundled)) {
+    for (final s in songs.where((s) => !s.bundled && !s.fixedDifficulty)) {
       try {
         s.difficulty = (await loadScore(s)).difficulty;
       } catch (e) {
@@ -232,6 +262,100 @@ class SongLibrary extends ChangeNotifier {
     await _save();
     notifyListeners();
     return entry;
+  }
+
+  /// Adds songs from a library export or song pack, saving once. A song whose id is already here as
+  /// an import is replaced, keeping the user's data for it; a bundled song with that id is left alone.
+  /// A file that doesn't parse is skipped and reported in `failed`.
+  Future<({int added, int replaced, List<String> failed})> addPackSongs(List<PackSong> pack) async {
+    var added = 0, replaced = 0;
+    final failed = <String>[];
+    for (final p in pack) {
+      final i = songs.indexWhere((s) => s.id == p.id);
+      final old = i < 0 ? null : songs[i];
+      if (old != null && old.bundled) continue;
+      try {
+        final score = parseScoreBytes(p.bytes, fileName: p.fileName);
+        if (score.notes.isEmpty) throw ScoreFormatException('No notes found');
+        final ext = p.fileName.toLowerCase().endsWith('.mxl') ? 'mxl' : 'musicxml';
+        final stem = p.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_').replaceFirst(RegExp(r'\.(mxl|musicxml|xml)$'), '');
+        final file = File('${_dir.path}/$stem.$ext');
+        await file.writeAsBytes(p.bytes);
+        if (old != null && old.path != file.path) {
+          try {
+            await File(old.path).delete();
+          } catch (_) {}
+        }
+        final entry = SongEntry(
+          id: p.id,
+          title: p.title ?? score.title,
+          composer: p.composer ?? score.composer,
+          keyName: score.keyName,
+          difficulty: p.difficulty ?? score.difficulty,
+          fixedDifficulty: p.fixedDifficulty && p.difficulty != null,
+          measures: score.measures.length,
+          path: file.path,
+          bundled: false,
+          added: old?.added ?? DateTime.now(),
+          builtInCategories: p.categories,
+        ).keepUserState(old);
+        if (old != null) {
+          songs[i] = entry;
+          replaced++;
+        } else {
+          songs.add(entry);
+          added++;
+        }
+      } catch (e) {
+        failed.add('${p.title ?? p.id}: $e');
+      }
+    }
+    await _changed();
+    return (added: added, replaced: replaced, failed: failed);
+  }
+
+  /// The user's own data for every song that has any, plus their categories, for a library export.
+  Map<String, Object?> detailsJson() => {
+        'categories': categories,
+        'songs': {
+          for (final s in songs)
+            if (s.favourite || s.hidden || s.categories.isNotEmpty || s.best != null || s.plays > 0)
+              s.id: {
+                'favourite': s.favourite,
+                'hidden': s.hidden,
+                'categories': s.categories.toList(),
+                'best': s.best,
+                'plays': s.plays,
+                'lastPlayed': s.lastPlayed?.toIso8601String(),
+              },
+        },
+      };
+
+  /// Applies [detailsJson] from another device to the songs here with the same ids: favourite, hidden
+  /// and categories are taken from it; best score, play count and last played keep the higher.
+  /// Returns how many songs matched.
+  Future<int> applyDetails(Map<String, dynamic> details) async {
+    for (final c in [...?(details['categories'] as List?)?.cast<String>()]) {
+      _category(c);
+    }
+    final byId = {for (final s in songs) s.id: s};
+    var matched = 0;
+    for (final MapEntry(key: id, value: d as Map<String, dynamic>) in (details['songs'] as Map<String, dynamic>? ?? {}).entries) {
+      final s = byId[id];
+      if (s == null) continue;
+      matched++;
+      final best = (d['best'] as num?)?.toDouble();
+      final last = DateTime.tryParse(d['lastPlayed'] as String? ?? '');
+      s
+        ..favourite = d['favourite'] as bool? ?? s.favourite
+        ..hidden = d['hidden'] as bool? ?? s.hidden
+        ..categories = {for (final c in [...?(d['categories'] as List?)?.cast<String>()]) _category(c)}
+        ..best = best == null || (s.best ?? -1) >= best ? s.best : best
+        ..plays = max(s.plays, d['plays'] as int? ?? 0)
+        ..lastPlayed = last == null || (s.lastPlayed?.isAfter(last) ?? false) ? s.lastPlayed : last;
+    }
+    await _changed();
+    return matched;
   }
 
   Future<Score> loadScore(SongEntry e) async {
@@ -293,8 +417,16 @@ class SongLibrary extends ChangeNotifier {
   String addCategory(String name) {
     final existing = _findCategory(name);
     if (existing != null) return existing;
-    categories = [...categories, name.trim()]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    _category(name);
     _changed();
+    return name.trim();
+  }
+
+  /// [addCategory] without saving.
+  String _category(String name) {
+    final existing = _findCategory(name);
+    if (existing != null) return existing;
+    categories = [...categories, name.trim()]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
     return name.trim();
   }
 

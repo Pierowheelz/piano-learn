@@ -11,6 +11,7 @@ import '../library/song_library.dart';
 import '../library/song_query.dart';
 import 'connection_panel.dart';
 import 'free_play_page.dart';
+import 'library_transfer_dialog.dart';
 import 'play_page.dart';
 import 'practice_stats.dart';
 import 'song_progress.dart';
@@ -99,18 +100,34 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() => _importing = true);
     try {
       final files = await FilePicker.pickFiles(
-        dialogTitle: 'Import MusicXML',
+        dialogTitle: 'Import MusicXML or a library export',
         type: Platform.isAndroid ? FileType.any : FileType.custom,
-        allowedExtensions: Platform.isAndroid ? null : ['musicxml', 'xml', 'mxl'],
+        allowedExtensions: Platform.isAndroid ? null : ['musicxml', 'xml', 'mxl', 'zip'],
       );
       if (files.isEmpty) return;
       final f = files.first;
-      final entry = await library.import(await f.xFile.readAsBytes(), f.name);
+      final bytes = await f.xFile.readAsBytes();
+      if (f.name.toLowerCase().endsWith('.zip')) {
+        if (!mounted) return;
+        final message = await importPackFlow(context, widget.services, bytes);
+        if (message != null && mounted) _toast(message);
+        return;
+      }
+      final entry = await library.import(bytes, f.name);
       if (mounted) _toast('Added "${entry.title}"');
     } catch (e) {
       if (mounted) _toast('Import failed: $e');
     } finally {
       if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _export() async {
+    try {
+      final message = await exportLibraryFlow(context, widget.services);
+      if (message != null && mounted) _toast(message);
+    } catch (e) {
+      if (mounted) _toast('Export failed: $e');
     }
   }
 
@@ -274,13 +291,23 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
           endDrawer: ConnectionPanel(midi: widget.services.midi),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: _importing ? null : _import,
-            icon: _importing
-                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.file_open),
-            label: const Text('Import MusicXML'),
-          ),
+          floatingActionButton: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+            FloatingActionButton.small(
+              heroTag: 'export',
+              tooltip: 'Export library',
+              onPressed: _export,
+              child: const Icon(Icons.ios_share),
+            ),
+            const SizedBox(height: 12),
+            FloatingActionButton.extended(
+              heroTag: 'import',
+              onPressed: _importing ? null : _import,
+              icon: _importing
+                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.file_open),
+              label: const Text('Import'),
+            ),
+          ]),
           body: ListenableBuilder(
             listenable: library,
             builder: (context, _) {
@@ -563,7 +590,7 @@ class _LibraryPageState extends State<LibraryPage> {
       SongFilter(scope: SongScope.hidden) when inScope.isEmpty => (Icons.visibility_outlined, 'No hidden songs.'),
       SongFilter(scope: SongScope.imports) when inScope.isEmpty => (
         Icons.upload_file_outlined,
-        'No imported songs yet. Use Import MusicXML to add your own.',
+        'No imported songs yet. Use Import to add MusicXML files or a song pack.',
       ),
       SongFilter(scope: SongScope.category, :final category) when inScope.isEmpty => (
         Icons.folder_open,

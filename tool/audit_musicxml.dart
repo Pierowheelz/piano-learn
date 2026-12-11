@@ -4,7 +4,7 @@
 // parser reads (or deliberately ignores) are listed in `handled` and hidden
 // unless --all is passed.
 //
-//   dart run tool/audit_musicxml.dart [--all] assets/catalogue/public assets/catalogue/church ...
+//   dart run tool/audit_musicxml.dart [--all] assets/catalogue/public [more folders]
 import 'dart:io';
 import 'dart:typed_data';
 
