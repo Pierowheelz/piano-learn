@@ -279,7 +279,6 @@ class _PlayPageState extends State<PlayPage> with TickerProviderStateMixin {
               s?.inputMuted = false;
             },
           ),
-          ThemeToggle(widget.services),
           ConnectionChip(midi: widget.services.midi),
           const SizedBox(width: 16),
         ],

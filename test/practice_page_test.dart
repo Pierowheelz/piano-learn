@@ -155,4 +155,25 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final (name, size) in [('portrait', portrait), ('landscape', landscape)]) {
+    testWidgets('the settings cog holds dark mode, export and import in $name', (tester) async {
+      final services = await makeServices();
+      await pump(tester, HomeShell(services: services), size, Brightness.light);
+      await tester.pump(const Duration(milliseconds: 500));
+      // Bottom left: at the foot of the rail, or the left end of the bottom bar.
+      final cog = tester.getRect(find.byTooltip('Settings'));
+      expect(cog.left, lessThan(80));
+      expect(cog.bottom, greaterThan(size.height - 80));
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500)); // the dialog opens
+      expect(find.text('Export library'), findsOneWidget);
+      expect(find.text('Import library'), findsOneWidget);
+      await tester.tap(find.text('Dark mode'));
+      await tester.pump();
+      expect(services.themeMode.value, ThemeMode.dark);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_services.dart';
 import 'library_page.dart';
 import 'practice_page.dart';
+import 'settings_menu.dart';
 
 /// Below this width the sections are switched from a bottom bar, not a side rail.
 const _railBreakpoint = 840.0;
@@ -27,6 +28,12 @@ class _HomeShellState extends State<HomeShell> {
   // Keeps the pages' state when the layout flips between rail and bar.
   final _pagesKey = GlobalKey();
   final _scopes = [FocusScopeNode(debugLabel: 'Library'), FocusScopeNode(debugLabel: 'Practice')];
+  final _messengers = [GlobalKey<ScaffoldMessengerState>(), GlobalKey<ScaffoldMessengerState>()];
+
+  /// Shows [message] in the section on screen.
+  void _toast(String message) => _messengers[_index].currentState
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
 
   @override
   void dispose() {
@@ -50,6 +57,12 @@ class _HomeShellState extends State<HomeShell> {
     // The bar steps aside for the on-screen keyboard.
     final bar = !rail && media.viewInsets.bottom == 0;
     final pages = [LibraryPage(services: widget.services), PracticePage(services: widget.services)];
+    // Opened from the shell's context: the cog's own is replaced when the layout flips.
+    final settings = IconButton(
+      tooltip: 'Settings',
+      icon: const Icon(Icons.settings_outlined),
+      onPressed: () => showSettings(this.context, widget.services, _toast),
+    );
 
     final body = MediaQuery.removePadding(
       context: context,
@@ -67,7 +80,7 @@ class _HomeShellState extends State<HomeShell> {
                 skipTraversal: true,
                 descendantsAreTraversable: i == _index,
                 // Each section shows its own snack bars.
-                child: ScaffoldMessenger(child: page),
+                child: ScaffoldMessenger(key: _messengers[i], child: page),
               ),
             ),
         ],
@@ -93,6 +106,8 @@ class _HomeShellState extends State<HomeShell> {
                   labelType: NavigationRailLabelType.all,
                   selectedIndex: _index,
                   onDestinationSelected: _go,
+                  trailing: Padding(padding: const EdgeInsets.only(bottom: 12), child: settings),
+                  trailingAtBottom: true,
                   destinations: [
                     for (final d in _destinations)
                       NavigationRailDestination(
@@ -108,13 +123,23 @@ class _HomeShellState extends State<HomeShell> {
             : Column(children: [
                 Expanded(child: body),
                 if (bar)
-                  NavigationBar(
-                    selectedIndex: _index,
-                    onDestinationSelected: _go,
-                    destinations: [
-                      for (final d in _destinations)
-                        NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
-                    ],
+                  // The cog sits at the bar's left end, on the bar's own colour.
+                  ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainer,
+                    child: Row(children: [
+                      Padding(padding: const EdgeInsets.only(left: 8), child: settings),
+                      Expanded(
+                        child: NavigationBar(
+                          backgroundColor: Colors.transparent,
+                          selectedIndex: _index,
+                          onDestinationSelected: _go,
+                          destinations: [
+                            for (final d in _destinations)
+                              NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+                          ],
+                        ),
+                      ),
+                    ]),
                   ),
               ]),
       ),

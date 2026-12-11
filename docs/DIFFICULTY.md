@@ -85,7 +85,7 @@ These songs define the levels; compare a new song with them.
 
 1. Run the tool with `--show` on it and compare with the anchors and the rulings above.
 2. Add `"difficulty": <1-5>` to its entry in the folder's `catalogue.json`.
-3. Rebuild: `dart run tool/build_catalogue.dart assets/catalogue/public assets/catalogue/church assets/catalogue/soundtracks`.
+3. Rebuild: `dart run tool/build_catalogue.dart assets/catalogue/public` (plus any song pack folders you grade).
    A song without a hand grade gets the estimate; `test/difficulty_test.dart` fails until every song has one.
 
 ## The estimate for imported songs

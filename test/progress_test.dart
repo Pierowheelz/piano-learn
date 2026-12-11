@@ -16,6 +16,7 @@ import 'press_clock.dart';
 
 RunRecord run({
   int minute = 0,
+  DateTime? at,
   PracticeMode mode = PracticeMode.tempo,
   double speed = 1,
   Hands hands = Hands.both,
@@ -27,7 +28,7 @@ RunRecord run({
   int total = 10,
 }) =>
     RunRecord(
-      at: DateTime(2026, 12, 1, 10, minute),
+      at: at ?? DateTime(2026, 12, 1, 10, minute),
       mode: mode,
       speed: speed,
       hands: hands,

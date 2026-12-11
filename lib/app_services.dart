@@ -64,19 +64,3 @@ class AppServices {
   bool get chordMode => prefs.getBool('chordMode') ?? false;
   set chordMode(bool on) => prefs.setBool('chordMode', on);
 }
-
-/// App-bar button that switches between light and dark.
-class ThemeToggle extends StatelessWidget {
-  const ThemeToggle(this.services, {super.key});
-  final AppServices services;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return IconButton(
-      tooltip: dark ? 'Light mode' : 'Dark mode',
-      icon: Icon(dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-      onPressed: () => services.setThemeMode(dark ? ThemeMode.light : ThemeMode.dark),
-    );
-  }
-}

@@ -130,10 +130,12 @@ void main() {
     });
     // Each test disposes `s` in its own body: the ticker must be gone before the test ends.
 
-    testWidgets('picking a hand warms up the sound before you start', (tester) async {
-      expect(s.state, SessionState.stopped);
-      expect(sound.prepared, isTrue); // setUp picked Right hand
+    testWidgets('a new session warms up the sound as the page opens, before any hand is picked', (tester) async {
       s.dispose();
+      final fresh = _FakeSound();
+      final s2 = PracticeSession(score: _twoHands(), keyboard: kb, metronome: Metronome(), sound: fresh, vsync: const TestVSync());
+      expect(fresh.prepared, isTrue);
+      s2.dispose();
     });
 
     testWidgets('wait mode: the other hand waits for your chord, then sounds in time', (tester) async {

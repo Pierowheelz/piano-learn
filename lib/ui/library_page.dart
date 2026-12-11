@@ -268,7 +268,6 @@ class _LibraryPageState extends State<LibraryPage> {
                     .push(MaterialPageRoute(builder: (_) => FreePlayPage(services: widget.services))),
               ),
               PracticeTimeButton(progress: widget.services.progress),
-              ThemeToggle(widget.services),
               ConnectionChip(midi: widget.services.midi),
               const SizedBox(width: 16),
             ],

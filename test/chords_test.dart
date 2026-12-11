@@ -15,6 +15,7 @@ import 'package:piano_learn/score/score.dart';
 import 'package:xml/xml.dart';
 
 import 'press_clock.dart';
+import 'private_songs.dart';
 
 /// A small lead sheet: melody on top, a written triad below, chord symbols,
 /// and a repeat with first and second endings.
@@ -115,12 +116,12 @@ void main() {
     });
 
     test('a church lead sheet: every chord symbol is read, slash chords and sus included', () {
-      final xml = File('assets/catalogue/church/cornerstone.musicxml').readAsStringSync();
+      final xml = File('$privateSongs/church/cornerstone.musicxml').readAsStringSync();
       final s = parseMusicXml(xml);
       expect(s.chords.length, greaterThanOrEqualTo('<harmony'.allMatches(xml).length));
       expect(s.chords.map((c) => c.label).toSet(), containsAll(['D', 'Bm', 'G', 'A', 'D/F♯', 'Dsus', 'Bm/A']));
       expect(s.chords.every((c) => c.pitchClasses.isNotEmpty), isTrue);
-    });
+    }, skip: skipWithoutPrivateSongs);
 
     test('room is left above the staff only when there are chord symbols', () {
       final twinkle = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
@@ -294,7 +295,7 @@ void main() {
       for (final name in ['how-deep-the-fathers-love-for-us', 'god-of-wonders', 'take-my-life-traditional', 'the-power-of-your-love1']) {
         for (final hands in [Hands.both, Hands.left]) {
           final kb = KeyboardState();
-          final score = parseScoreBytes(File('assets/catalogue/church/$name.musicxml').readAsBytesSync());
+          final score = parseScoreBytes(File('$privateSongs/church/$name.musicxml').readAsBytesSync());
           final song = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: pressClock(kb))
             ..setHands(hands)
             ..setMode(PracticeMode.wait)
@@ -328,7 +329,7 @@ void main() {
         }
       }
       s.dispose();
-    });
+    }, skip: skipWithoutPrivateSongs != null);
 
     testWidgets('right hand only, or chord mode off: the written notes count as before', (tester) async {
       final c3 = s.score.notes.firstWhere((n) => n.staff == 1);

@@ -14,14 +14,28 @@ Future<bool> startAudioEngine() => _starting ??= () async {
         SoLoud.instance.setMaxActiveVoiceCount(64); // sustained chords + clicks
         // By default the output switches off after half a second of silence
         // (stopping its clock) and takes a moment to come back: too soon for
-        // the gaps between slow metronome clicks.
-        SoLoud.instance.setAudioDeviceIdleTimeout(_idle);
+        // the gaps between slow metronome clicks. See [keepAudioAwake].
+        SoLoud.instance.setAudioDeviceIdleTimeout(_idleTimeout);
         return true;
       } catch (e) {
         debugPrint('Audio unavailable: $e');
         return false;
       }
     }();
+
+/// Keeps the audio output running between sounds while [on] (a practice page
+/// is open). Otherwise it stops after [_idle] of silence. Safe to call before
+/// [startAudioEngine]: init applies whichever was asked for last.
+void keepAudioAwake(bool on) {
+  _idleTimeout = on ? null : _idle;
+  try {
+    SoLoud.instance.setAudioDeviceIdleTimeout(_idleTimeout);
+  } catch (e) {
+    debugPrint('Audio keep-alive unavailable: $e'); // e.g. no native library in tests
+  }
+}
+
+Duration? _idleTimeout = _idle; // null: never stop
 
 /// Switches the output on ahead of the first sound, which would otherwise
 /// come out late by however long the output takes to start.

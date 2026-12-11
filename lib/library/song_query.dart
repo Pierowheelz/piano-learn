@@ -90,7 +90,7 @@ class SongFilter {
   /// Whether [s] belongs to the scope, ignoring search and filter chips.
   bool inScopeOf(SongEntry s) => switch (scope) {
     SongScope.all => !s.hidden,
-    SongScope.imports => !s.hidden && !s.bundled,
+    SongScope.imports => !s.hidden && !s.bundled && s.builtInCategories.isEmpty, // song-pack songs: under their sections
     SongScope.hidden => s.hidden,
     SongScope.category => !s.hidden && s.allCategories.contains(category),
   };
@@ -175,7 +175,9 @@ List<SongEntry> variantsOf(Iterable<SongEntry> songs, SongEntry song) {
 String variantLabel(SongEntry s, Iterable<SongEntry> variants) {
   String base(SongEntry e) =>
       variantSubtitle(e.title) ??
-      (!e.bundled ? 'Imported' : (e.id.startsWith('cat:church/') ? 'Lead sheet' : 'Piano'));
+      (e.id.startsWith('cat:church/') // the lead sheets in the private song pack
+          ? 'Lead sheet'
+          : (e.bundled || e.builtInCategories.isNotEmpty ? 'Piano' : 'Imported'));
   final label = base(s);
   return variants.any((v) => v != s && base(v) == label) ? '$label · ${s.keyName}' : label;
 }

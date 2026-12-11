@@ -153,7 +153,6 @@ class _PracticePageState extends State<PracticePage> {
             onPressed: () =>
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => FreePlayPage(services: services))),
           ),
-          ThemeToggle(services),
           ConnectionChip(midi: services.midi),
           const SizedBox(width: 16),
         ],
