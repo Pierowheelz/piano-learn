@@ -105,6 +105,21 @@ void main() {
     expect(b.progress.runsFor(mine.id).single.at.minute, 5);
   });
 
+  test('importing your own backup keeps newer categories and adds no run twice', () async {
+    final a = await _Device.create();
+    final mine = await a.library.import(_twinkle, 'mine.musicxml');
+    a.library.addCategory('Old');
+    await a.library.setCategories(mine, {'Old'});
+    // Recorded live, so its time has microseconds; the file keeps milliseconds.
+    await a.progress.addRun(mine.id, run(at: DateTime(2026, 12, 1, 10, 0, 0, 5, 123)));
+    final backup = await a.export({TransferPart.details, TransferPart.history});
+    a.library.addCategory('New');
+    await a.library.setCategories(mine, {'Old', 'New'});
+    await a.import(backup);
+    expect(a.song(mine.id).categories, {'Old', 'New'});
+    expect(a.progress.runsFor(mine.id), hasLength(1));
+  });
+
   test('song pack songs keep their id, grade and sections; bundled ids are left alone', () async {
     final d = await _Device.create();
     final r = await d.library.addPackSongs([

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -43,7 +44,7 @@ class _TransferDialogState extends State<_TransferDialog> {
         title: Text(widget.title),
         content: SizedBox(
           width: 440,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             for (final MapEntry(key: part, value: detail) in widget.options.entries)
               CheckboxListTile(
                 title: Text(_titles[part]!),
@@ -51,7 +52,7 @@ class _TransferDialogState extends State<_TransferDialog> {
                 value: _ticked.contains(part),
                 onChanged: (v) => setState(() => v == true ? _ticked.add(part) : _ticked.remove(part)),
               ),
-          ]),
+          ])),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -91,6 +92,19 @@ Future<String?> exportLibraryFlow(BuildContext context, AppServices services) as
   return saved == null ? null : 'Library exported';
 }
 
+/// Import library: pick a library export or song pack, then [importPackFlow].
+Future<String?> importLibraryFlow(BuildContext context, AppServices services) async {
+  final file = await FilePicker.pickFile(
+    dialogTitle: 'Import library',
+    type: Platform.isAndroid ? FileType.any : FileType.custom,
+    allowedExtensions: Platform.isAndroid ? null : ['zip'],
+  );
+  if (file == null) return null;
+  final bytes = await file.xFile.readAsBytes();
+  if (!context.mounted) return null;
+  return importPackFlow(context, services, bytes);
+}
+
 /// Import a library export or song pack: choose which of its parts to bring in. Returns a message
 /// to show (with any songs that failed), or null if cancelled.
 Future<String?> importPackFlow(BuildContext context, AppServices services, Uint8List bytes) async {
@@ -101,8 +115,7 @@ Future<String?> importPackFlow(BuildContext context, AppServices services, Uint8
     if (pack.details != null)
       TransferPart.details: 'Favourites, categories, hidden songs and scores for ${_count(pack.detailCount, 'song')}',
     if (pack.history != null)
-      TransferPart.history: 'Runs for ${_count(pack.historyCount, 'song')}, practice time and exercise scores, '
-          'added to what\'s here',
+      TransferPart.history: 'Runs, trouble bars, practice time and exercise scores, added to what\'s here',
   });
   if (parts == null) return null;
   final result = await importLibrary(

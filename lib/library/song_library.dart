@@ -278,8 +278,7 @@ class SongLibrary extends ChangeNotifier {
         final score = parseScoreBytes(p.bytes, fileName: p.fileName);
         if (score.notes.isEmpty) throw ScoreFormatException('No notes found');
         final ext = p.fileName.toLowerCase().endsWith('.mxl') ? 'mxl' : 'musicxml';
-        final stem = p.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_').replaceFirst(RegExp(r'\.(mxl|musicxml|xml)$'), '');
-        final file = File('${_dir.path}/$stem.$ext');
+        final file = File('${_dir.path}/${Uri.encodeComponent(p.id)}.$ext'); // one file per id
         await file.writeAsBytes(p.bytes);
         if (old != null && old.path != file.path) {
           try {
@@ -331,8 +330,9 @@ class SongLibrary extends ChangeNotifier {
         },
       };
 
-  /// Applies [detailsJson] from another device to the songs here with the same ids: favourite, hidden
-  /// and categories are taken from it; best score, play count and last played keep the higher.
+  /// Adds [detailsJson] from another device to the songs here with the same ids. It only adds:
+  /// favourite and hidden are never turned off, categories are joined, and best score, play count
+  /// and last played keep the higher.
   /// Returns how many songs matched.
   Future<int> applyDetails(Map<String, dynamic> details) async {
     for (final c in [...?(details['categories'] as List?)?.cast<String>()]) {
@@ -347,9 +347,9 @@ class SongLibrary extends ChangeNotifier {
       final best = (d['best'] as num?)?.toDouble();
       final last = DateTime.tryParse(d['lastPlayed'] as String? ?? '');
       s
-        ..favourite = d['favourite'] as bool? ?? s.favourite
-        ..hidden = d['hidden'] as bool? ?? s.hidden
-        ..categories = {for (final c in [...?(d['categories'] as List?)?.cast<String>()]) _category(c)}
+        ..favourite = s.favourite || (d['favourite'] as bool? ?? false)
+        ..hidden = s.hidden || (d['hidden'] as bool? ?? false)
+        ..categories = {...s.categories, for (final c in [...?(d['categories'] as List?)?.cast<String>()]) _category(c)}
         ..best = best == null || (s.best ?? -1) >= best ? s.best : best
         ..plays = max(s.plays, d['plays'] as int? ?? 0)
         ..lastPlayed = last == null || (s.lastPlayed?.isAfter(last) ?? false) ? s.lastPlayed : last;

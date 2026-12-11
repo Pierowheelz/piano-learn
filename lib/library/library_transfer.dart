@@ -84,9 +84,6 @@ class LibraryPack {
   /// Songs [details] has data for.
   int get detailCount => (details?['songs'] as Map?)?.length ?? 0;
 
-  /// Songs with runs in [history].
-  int get historyCount => ((history?['songs'] as Map?)?['runs'] as Map?)?.length ?? 0;
-
   static LibraryPack decode(Uint8List bytes) {
     final Archive archive;
     try {

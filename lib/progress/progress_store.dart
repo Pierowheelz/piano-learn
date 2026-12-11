@@ -120,19 +120,21 @@ class ProgressStore extends ChangeNotifier {
   }
 
   /// Adds history exported on another device ([toJson]): runs not already here, the larger practice
-  /// time per day, and trouble tallies and old bests for songs that have none here. Importing the
-  /// same file twice changes nothing.
+  /// time per day and the higher old best, and trouble tallies for songs that have none here.
+  /// Importing the same file twice changes nothing.
   Future<void> merge(Map<String, dynamic> data) {
     final other = ProgressStore().._read(data);
     other._runs.forEach((id, runs) {
       final mine = runsFor(id);
-      final seen = {for (final r in mine) r.at};
-      final merged = [...mine, ...runs.where((r) => !seen.contains(r.at))]..sort((a, b) => a.at.compareTo(b.at));
+      // By the millisecond, as saved: runs recorded since launch also carry microseconds.
+      final seen = {for (final r in mine) r.at.millisecondsSinceEpoch};
+      final merged = [...mine, ...runs.where((r) => !seen.contains(r.at.millisecondsSinceEpoch))]
+        ..sort((a, b) => a.at.compareTo(b.at));
       _runs[id] = compactRuns(merged);
     });
     other._trouble.forEach((id, t) => _trouble.putIfAbsent(id, () => t));
     other._days.forEach((day, ms) => _days[day] = max(_days[day] ?? 0, ms));
-    other.legacyBest.forEach((id, best) => legacyBest.putIfAbsent(id, () => best));
+    other.legacyBest.forEach((id, best) => legacyBest[id] = max(legacyBest[id] ?? 0, best));
     return _changed();
   }
 
