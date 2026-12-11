@@ -478,7 +478,7 @@ class PracticeSession extends ChangeNotifier {
   void _syncWait() {
     _waitIdx = _firstFrom(tick.value);
     _chordWaitIdx = _firstChordFrom(tick.value);
-    _advanceWait();
+    _advanceWait(together: false);
   }
 
   int _firstChordFrom(double t) {
@@ -677,10 +677,15 @@ class PracticeSession extends ChangeNotifier {
     return [for (var i = from; i < _playable.length && _playable[i].onset == onset; i++) _playable[i]];
   }
 
-  void _advanceWait() {
+  /// Moves past the chords already played. With [together], a chord counts as
+  /// played only while all its keys are down at once: struck one at a time,
+  /// each goes green but the playhead waits for them together.
+  void _advanceWait({bool together = true}) {
+    final held = keyboard.held;
     while (_waitIdx < _playable.length) {
       final g = _group(_waitIdx);
       if (g.any((n) => counts(n) && _states[n.id] != NoteState.hit)) break;
+      if (together && g.any((n) => counts(n) && !held.containsKey(n.midi))) break;
       _waitIdx += g.length;
     }
     while (_chordWaitIdx < _targets.length && _chordStates[_targets[_chordWaitIdx]] == NoteState.hit) {
@@ -723,14 +728,18 @@ class PracticeSession extends ChangeNotifier {
     final early = _earlySeconds * rate, late = _lateSeconds * rate;
 
     ScoreNote? match;
-    var smudge = false;
+    var smudge = false, restrike = false;
     if (mode == PracticeMode.wait) {
-      match = _waitGroup.where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
-      if (match == null && _waitGroup.any((n) => n.midi == midi && _states[n.id] == NoteState.hit)) {
-        return; // re-striking a note already played
+      final g = _waitGroup;
+      match = g.where((n) => n.midi == midi && counts(n) && _states[n.id] == null).firstOrNull;
+      if (match == null) {
+        // Striking a note of this chord again, already green: never wrong,
+        // and it may be the key that has the whole chord down together.
+        match = g.where((n) => n.midi == midi && counts(n) && _states[n.id] == NoteState.hit).firstOrNull;
+        restrike = match != null;
       }
       final done = _waitDoneMicros;
-      if (match != null && done != null) {
+      if (match != null && !restrike && done != null) {
         final gap = (match.onset - _waitDoneOnset) / rate; // seconds, as written
         smudge = (now - done) / 1e6 < math.min(_smudgeSeconds, _smudgeFraction * gap);
         if (smudge) match = null; // a wrong note: play it again to move on
@@ -751,10 +760,12 @@ class PracticeSession extends ChangeNotifier {
     }
     if (match != null) {
       // One key press sounds every voice that shares this pitch and onset.
-      for (final n in _playable) {
-        if (n.onset == match.onset && n.midi == midi && counts(n)) {
-          _states[n.id] = NoteState.hit;
-          _logHit(n, midi, mode == PracticeMode.tempo ? pressTick : null, rate);
+      if (!restrike) {
+        for (final n in _playable) {
+          if (n.onset == match.onset && n.midi == midi && counts(n)) {
+            _states[n.id] = NoteState.hit;
+            _logHit(n, midi, mode == PracticeMode.tempo ? pressTick : null, rate);
+          }
         }
       }
       if (mode == PracticeMode.wait) {

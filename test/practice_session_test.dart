@@ -101,6 +101,43 @@ void main() {
     s.dispose();
   });
 
+  testWidgets('wait mode: a chord moves on only with all its keys down at once, and striking it again is never wrong',
+      (tester) async {
+    // C4+E4 chord, then G4.
+    String n(String step, {bool chord = false}) => '<note>${chord ? '<chord/>' : ''}<pitch><step>$step</step><octave>4</octave>'
+        '</pitch><duration>1</duration><type>quarter</type></note>';
+    final score = parseMusicXml('<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">'
+        '<measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+        '${n('C')}${n('E', chord: true)}${n('G')}</measure></part></score-partwise>');
+    final kb = KeyboardState();
+    var us = 0;
+    final s = PracticeSession(score: score, keyboard: kb, metronome: Metronome(), vsync: const TestVSync(), clockMicros: () => us)
+      ..setMode(PracticeMode.wait);
+    final c4 = score.notes[0], e4 = score.notes[1], g4 = score.notes[2];
+
+    kb.noteOn(60, 80); // C alone: green, but the chord isn't played yet
+    kb.noteOn(65, 80); // F with it: wrong
+    expect((s.stateOf(c4), s.wrongNotes.single.midi), (NoteState.hit, 65));
+    kb.noteOff(60);
+    kb.noteOff(65);
+    us += 500000;
+    kb.noteOn(64, 80); // E after letting go of C: green, still waiting
+    expect(s.stateOf(e4), NoteState.hit);
+    kb.noteOn(67, 80); // so G is wrong, not the next note
+    expect((s.stateOf(g4), s.wrongNotes.length), (NoteState.pending, 2));
+    kb.noteOff(67);
+    us += 500000;
+    kb.noteOn(60, 80); // C again with E down: the chord is played, and C isn't wrong
+    expect(s.wrongNotes.length, 2);
+    kb.noteOff(60);
+    kb.noteOff(64);
+    us += 500000;
+    kb.noteOn(67, 80);
+    expect(s.stateOf(g4), NoteState.hit);
+    expect(s.wrongNotes.length, 2);
+    s.dispose();
+  });
+
   testWidgets('listen mode holds the playhead until the piano samples are ready', (tester) async {
     final score = parseScoreBytes(File('assets/catalogue/public/twinkle.musicxml').readAsBytesSync());
     final loaded = Completer<void>();
